@@ -159,11 +159,19 @@ async function pdfToImages(file){
   }
   return out;
 }
+const OCR_ENDPOINT=window.MIZAN_OCR_ENDPOINT||''; // set to Supabase function URL when deployed
+let OFFLINE_USED=false;
 $('#btnOcr').onclick=async()=>{
   if(!DOCS.length){alert('ضيف مستند الأول');return;}
+  const offline=$('#offline')&&$('#offline').checked;
+  if(!OCR_ENDPOINT&&!offline){
+    $('#ocrMsg').innerHTML='<span style="color:var(--wr)">قراءة الورق محتاجة اتصال بالإنترنت (قراءة بصرية دقيقة). لو مضطر تشتغل أوفلاين، فعّل «قراءة محلية» تحت — بس دقتها أقل والأرقام مش موثوقة.</span>';
+    return;
+  }
   $('#bar').style.display='block';$('#btnOcr').disabled=true;
   const setP=(p,m)=>{$('#bar i').style.width=p+'%';$('#ocrMsg').textContent=m;};
   try{
+    OFFLINE_USED=true;
     if(!ocrWorker){setP(3,'جاري تحميل محرك القراءة العربي…');
       ocrWorker=await Tesseract.createWorker('ara',1,{logger:m=>{if(m.status==='recognizing text')setP(Math.max(5,Math.round(m.progress*100)),'جاري القراءة…');}});}
     const texts=[];
@@ -187,7 +195,7 @@ $('#btnOcr').onclick=async()=>{
       renderDocs();
     }
     $('#caseText').value=texts.join('\n\n———\n\n').trim();renderCritical();
-    setP(100,'خلصت القراءة. راجع النص وصحّحه قبل التحليل.');
+    setP(100,'خلصت القراءة المحلية. دقتها أقل — راجع النص والأرقام كلها قبل التحليل.');
   }catch(e){$('#ocrMsg').textContent='محرك القراءة مش متاح دلوقتي (محتاج إنترنت أول مرة).';}
   $('#btnOcr').disabled=false;
 };
@@ -293,7 +301,8 @@ function renderReport(R){
     <div class="tx">${esc((p.fact||'').slice(0,300))}</div>
     <div class="art"><b>مادة ${esc(p.article.n)} — ${esc(lawLabel(p.law))}</b><br>${esc(p.article.t.slice(0,700))}${p.article.t.length>700?'…':''}
     <br><a href="${esc(p.law.src)}" target="_blank" rel="noopener">المصدر ↗</a></div></div>`).join('');
-  box.innerHTML=`
+  const warn=OFFLINE_USED?`<div class="card" style="border-color:#7a2b1c;background:#2a1510"><b style="color:#f08a70">تحذير:</b> القراءة تمت محليًا على الجهاز بدقة منخفضة، والأرقام والتواريخ غير موثوقة. راجعها كلها قبل الاعتماد على أي نقطة في التقرير.</div>`:'';
+  box.innerHTML=warn+`
   <div class="card"><h2>${esc(R.title)}</h2>
     <p class="muted">${new Date().toLocaleString('ar-EG')} · ${R.points.length} مادة مرتبطة · ${R.doms.length?('مجالات: '+R.doms.join('، ')):'مجال غير محدد'}</p></div>
   <div class="card"><h3>الأطراف</h3><p class="muted">${R.facts.parties.length?esc(R.facts.parties.join(' · ')):'مفيش أطراف محددين في النص'}</p>
