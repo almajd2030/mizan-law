@@ -1,0 +1,399 @@
+'use strict';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+let LAWS=[],ARTS=[],IDX=null,DL=null,ready=false;
+const SH={},SHREQ={};
+const MZ={};
+window.MZ=MZ;
+
+/* ---------- data ---------- */
+async function loadCore(){
+  const [l,i,d]=await Promise.all([
+    fetch('data/laws.json?v=5').then(r=>r.json()),
+    fetch('data/idx.json?v=5').then(r=>r.json()),
+    fetch('data/dl.json?v=5').then(r=>r.json())]);
+  LAWS=l;IDX=i;DL=d;
+}
+async function ensureArts(ids){
+  const CH=(DL&&DL.chunk)||600,need=new Set();
+  ids.forEach(i=>{if(!ARTS[i])need.add(Math.floor(i/CH));});
+  await Promise.all([...need].map(s=>{
+    if(SHREQ[s])return SHREQ[s];
+    SHREQ[s]=fetch('data/sh/'+s+'.json?v=5').then(r=>r.json()).then(a=>{a.forEach((x,k)=>{ARTS[s*CH+k]=x;});SH[s]=1;}).catch(()=>{});
+    return SHREQ[s];
+  }));
+}
+/* ---------- text ---------- */
+const DIAC=/[\u0617-\u061A\u064B-\u0652\u0670\u06D6-\u06ED\u0640]/g;
+function norm(s){return (s||'').normalize('NFKC').replace(DIAC,'')
+ .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
+ .replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\w\u0600-\u06FF]+/g,' ').trim().toLowerCase();}
+const STOP=new Set('من في على الى عن ان انه التي الذي هذا هذه هو هي ما لا لم لن قد كان كانت يكون مع او ثم بل كل بعض غير بين عند'.split(' '));
+const BOILER=new Set('قانون ماده وزير الوزراء يعمل نشر الجريده الرسميه صدر قصر الجمهوريه تنفيذ احكام نص هذا القانونين تلغي مكرر بشان شان بتاريخ تاريخ رقم سنه'.split(' '));
+const tok=s=>norm(s).split(' ').filter(w=>w.length>1&&!STOP.has(w));
+const dtok=s=>tok(s).filter(w=>!BOILER.has(w));
+const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function foldNum(t){return (t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+function lawLabel(l){if(!l)return '';if(!l.num)return l.title;if(l.title.includes('رقم')&&l.title.includes(l.year))return l.title;return `${l.title} — رقم ${l.num} لسنة ${l.year}`;}
+
+/* ---------- search ---------- */
+function decode(v){let n=0,out=[];v.split('.').forEach(p=>{const st=p.indexOf('*');const d=parseInt(st<0?p:p.slice(0,st),36);const tf=st<0?1:parseInt(p.slice(st+1),36);n+=d;out.push([n,tf||1]);});return out;}
+function search(qstr){
+  const q=qstr.trim();
+  if(!q)return [];
+  if(/^\d+$/.test(q)){
+    const want=parseInt(q,10),out=[];
+    LAWS.forEach(l=>{if(parseInt(l.num,10)===want)for(let i=l.a0;i<l.a1;i++)out.push({id:i,score:1});});
+    return out.slice(0,200);
+  }
+  const terms=dtok(q); if(!terms.length)return [];
+  const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74;
+  const POST={};
+  for(const t of terms){
+    let best=null,bestDf=0;
+    if(IDX[t]){best=t;bestDf=decode(IDX[t]).length;}
+    else for(const key in IDX){if(key.startsWith(t)&&t.length>=3){const df=decode(IDX[key]).length;if(df>bestDf){best=key;bestDf=df;}}}
+    if(best)POST[t]=best;
+  }
+  const sc=new Map();
+  for(const t in POST){
+    const pl=decode(IDX[POST[t]]),df=pl.length,idf=Math.log(1+(N-df+.5)/(df+.5));
+    for(const [i,c] of pl){
+      const dl=(DL&&DL.dl&&DL.dl[i])||avg;
+      sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));
+    }
+  }
+  return [...sc.entries()].sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
+}
+function snip(text,terms){
+  if(!text)return '';
+  let out=esc(text.slice(0,240));
+  (terms||[]).slice(0,4).forEach(w=>{try{out=out.replace(new RegExp('('+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'),'<mark>$1</mark>');}catch(e){}});
+  return out+(text.length>240?'…':'');
+}
+
+/* ---------- navigation ---------- */
+let history_=[];
+function show(id,push){
+  const cur=$$('.screen.on')[0];
+  if(cur&&cur.id!==id&&push!==false)history_.push(cur.id);
+  $$('.screen').forEach(s=>s.classList.toggle('on',s.id===id));
+  $('#back').classList.toggle('on',history_.length>0);
+  window.scrollTo({top:0,behavior:'instant'});
+  $$('nav button').forEach(b=>b.classList.remove('on'));
+  const map={'s-home':'home','s-search':'search','s-case':'case','s-about':'about'};
+  if(map[id]){const b=$$('nav button').find(x=>x.dataset.t===map[id]);if(b)b.classList.add('on');}
+}
+MZ.tab=t=>{history_=[];show('s-'+t,false);if(t==='laws')renderLaws();if(t==='saved')renderSaved();};
+MZ.goSearch=()=>{show('s-search');setTimeout(()=>$('#q').focus(),120);};
+$('#back').onclick=()=>{const p=history_.pop();if(p){show(p,false);}else show('s-home',false);};
+$$('nav button').forEach(b=>b.onclick=()=>MZ.tab(b.dataset.t));
+
+/* ---------- render: search ---------- */
+function buildChips(){
+  const pick=['قانون العقوبات','القانون المدني','قانون الإجراءات الجنائية','قانون المرافعات','قانون العمل','قانون الشركات','الدستور'];
+  const box=$('#chips');box.innerHTML='';
+  pick.forEach(name=>{
+    const law=LAWS.find(l=>l.title.includes(name)||l.name.includes(name));
+    if(!law)return;
+    const b=document.createElement('button');b.className='chip';b.textContent=name;
+    b.onclick=()=>{$$('.chip').forEach(c=>c.classList.remove('on'));b.classList.add('on');openLaw(law.id);};
+    box.appendChild(b);
+  });
+}
+async function doSearch(){
+  if(!ready)return;
+  const q=$('#q').value;$$('.chip').forEach(c=>c.classList.remove('on'));
+  const box=$('#results');
+  if(!q.trim()){box.innerHTML=emptyBox('ابدأ الكتابة للبحث','جرّب كلمة زي «إيجار» أو «تحرش»، أو رقم مادة زي 306، أو رقم قانون زي 131.');return;}
+  const res=search(q);
+  if(!res.length){box.innerHTML=emptyBox('مفيش نتائج','جرّب كلمة تانية أو رقم قانون/مادة. القاعدة فيها '+LAWS.length+' قانون.');return;}
+  box.innerHTML='<p class="muted" style="margin:6px 0 12px">'+res.length+' نتيجة</p>';
+  await ensureArts(res.map(x=>x.id));
+  const terms=dtok(q);
+  box.innerHTML+=res.map(({id})=>{
+    const a=ARTS[id];if(!a)return '';
+    const l=LAWS[a.l];
+    return `<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${id})">
+      <div class="top"><span class="pill">مادة ${esc(a.n)}</span><span class="law">${esc((l&&l.title||'').slice(0,42))}</span></div>
+      <p>${snip(a.t,terms)}</p></a>`;
+  }).join('');
+}
+function emptyBox(t,p){return `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><b>${t}</b><p>${p}</p></div>`;}
+let tmr;$('#q').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(doSearch,200);});
+
+/* ---------- render: article ---------- */
+MZ.openArticle=async id=>{
+  await ensureArts([id]);
+  const a=ARTS[id];if(!a)return;
+  const l=LAWS[a.l];
+  const saved=getSaved();
+  $('#article').innerHTML=`
+    <div class="arthead">
+      <div class="artnum">مادة ${esc(a.n)}<small>${esc(l.year)}</small></div>
+      <div class="lawbadge">⚖ ${esc(lawLabel(l))}</div>
+      <div class="arttext">${esc(a.t)}</div>
+    </div>
+    <div class="actions">
+      <button class="act ${saved.includes(id)?'on':''}" id="btnSave">${saved.includes(id)?'✓ محفوظة':'حفظ'}</button>
+      <button class="act" id="btnCopy">نسخ</button>
+      <button class="act" id="btnShare">مشاركة</button>
+      <a class="act" href="${esc(l.src)}" target="_blank" rel="noopener">المصدر ↗</a>
+    </div>
+    <div class="notice">النص منقول من المصدر بلينكه أعلاه. راجع الأصل قبل الاعتماد عليه — التطبيق مساعد بحث ومراجعة، وليس رأيًا قانونيًا.</div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn ghost" onclick="MZ.prevArt(${id})">المادة السابقة</button>
+      <button class="btn ghost" onclick="MZ.nextArt(${id})">المادة التالية</button>
+    </div>`;
+  show('s-article');
+  $('#btnSave').onclick=()=>{toggleSaved(id);MZ.openArticle(id);};
+  $('#btnCopy').onclick=async()=>{try{await navigator.clipboard.writeText(`مادة ${a.n} — ${lawLabel(l)}\n${a.t}\n${l.src}`);$('#btnCopy').textContent='✓ تم النسخ';}catch(e){}};
+  $('#btnShare').onclick=async()=>{const txt=`مادة ${a.n} — ${lawLabel(l)}\n${a.t}\n${l.src}`;
+    if(navigator.share){try{await navigator.share({title:'مادة '+a.n,text:txt});}catch(e){}}else{location.href='https://wa.me/?text='+encodeURIComponent(txt);}};
+};
+MZ.prevArt=id=>{if(id>0)MZ.openArticle(id-1);};
+MZ.nextArt=id=>{if(id<ARTS.length-1)MZ.openArticle(id+1);};
+
+/* ---------- saved ---------- */
+function getSaved(){try{return JSON.parse(localStorage.getItem('mz_saved')||'[]');}catch(e){return [];}}
+function toggleSaved(id){const s=getSaved();const i=s.indexOf(id);if(i<0)s.push(id);else s.splice(i,1);localStorage.setItem('mz_saved',JSON.stringify(s));}
+async function renderSaved(){
+  const s=getSaved(),box=$('#savedlist');
+  if(!s.length){box.innerHTML=`<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 4h12v16l-6-4-6 4z"/></svg><b>مفيش محفوظات</b><p>افتح أي مادة واضغط «حفظ» وهتلاقيها هنا.</p></div>`;return;}
+  await ensureArts(s);
+  box.innerHTML=s.map(id=>{const a=ARTS[id];if(!a)return '';const l=LAWS[a.l];
+    return `<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${id})"><div class="top"><span class="pill">مادة ${esc(a.n)}</span><span class="law">${esc((l&&l.title||'').slice(0,40))}</span></div><p>${esc((a.t||'').slice(0,200))}</p></a>`;}).join('');
+}
+
+/* ---------- laws ---------- */
+function renderLaws(){
+  const box=$('#lawlist');
+  const KEY=['131-1948','58-1937','174-2025','150-1950','13-1968','25-1968','17-1999','159-1981','12-2003','14-2025','27-1994','181-2018','119-2008','66-1973','91-2005','67-2016'];
+  const key=KEY.map(k=>{const[n,y]=k.split('-');return LAWS.find(l=>l.num===n&&l.year===y);}).filter(Boolean);
+  const rest=LAWS.filter(l=>!key.includes(l)).sort((a,b)=>b.count-a.count).slice(0,60);
+  const card=l=>`<a class="res" href="javascript:void 0" onclick="MZ.openLaw(${l.id})"><div class="top"><span class="pill">${l.num?('رقم '+esc(l.num)+' لسنة '+esc(l.year)):'دستور'}</span><span class="law">${esc(l.count)} مادة</span></div><p style="-webkit-line-clamp:1">${esc(l.title)}</p></a>`;
+  box.innerHTML=`<h3 class="h-l">القوانين الأساسية</h3>`+key.map(card).join('')+`<h3 class="h-l">الأكثر موادً</h3>`+rest.map(card).join('');
+}
+MZ.openLaw=async id=>{
+  const l=LAWS[id];
+  const ids=[];for(let i=l.a0;i<l.a1;i++)ids.push(i);
+  $('#article').innerHTML=`<div class="arthead"><div class="artnum" style="font-size:22px;letter-spacing:-.5px">${esc(l.title)}</div>
+    <div class="lawbadge">${l.num?('رقم '+esc(l.num)+' لسنة '+esc(l.year)):'دستور'} · ${esc(l.count)} مادة</div>
+    <a class="lawbadge" href="${esc(l.src)}" target="_blank" rel="noopener" style="margin-inline-start:8px">المصدر ↗</a></div>
+    <p class="muted" style="margin:14px 0">جاري تحميل المواد…</p>`;
+  show('s-article');
+  await ensureArts(ids);
+  const list=ids.filter(i=>ARTS[i]).map(i=>`<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${i})"><div class="top"><span class="pill">مادة ${esc(ARTS[i].n)}</span></div><p>${esc((ARTS[i].t||'').slice(0,180))}</p></a>`).join('');
+  $('#article').innerHTML=`<div class="arthead"><div class="artnum" style="font-size:22px;letter-spacing:-.5px">${esc(l.title)}</div>
+    <div class="lawbadge">${l.num?('رقم '+esc(l.num)+' لسنة '+esc(l.year)):'دستور'} · ${esc(l.count)} مادة</div>
+    <a class="lawbadge" href="${esc(l.src)}" target="_blank" rel="noopener" style="margin-inline-start:8px">المصدر ↗</a></div>${list}`;
+};
+
+/* ---------- case ---------- */
+const DOCS=[];let ocrWorker=null,OFFLINE_USED=false,HANDWRITTEN=false;
+const OCR_ENDPOINT=window.MIZAN_OCR_ENDPOINT||'';
+function step(n){
+  [1,2,3,4].forEach(i=>{const el=$('#stp'+i);el.classList.toggle('on',i===n);el.classList.toggle('done',i<n);});
+  $('#caseStep1').style.display=n===1?'block':'none';
+  $('#caseStep2').style.display=n===2?'block':'none';
+}
+function addDoc(file,kind){
+  DOCS.push({id:Date.now()+Math.random(),file,kind,url:URL.createObjectURL(file),status:'pending',text:'',conf:null,name:file.name||('صورة '+(DOCS.length+1))});
+  renderDocs();
+}
+function renderDocs(){
+  const box=$('#docs');
+  $('#docsEmpty').style.display=DOCS.length?'none':'block';
+  box.innerHTML=DOCS.map((d,i)=>{
+    const st=d.status==='done'?`<span class="st ok">اتقرأ · ثقة ${d.conf!=null?Math.round(d.conf)+'%':'-'}</span>`
+      :d.status==='low'?`<span class="st wr">قراءة غير واضحة — راجع النص</span>`
+      :d.status==='err'?`<span class="st rd">فشلت القراءة</span>`:`<span class="st">لسه ما اتقراش</span>`;
+    const th=d.kind==='pdf'?'<div style="width:56px;height:56px;display:grid;place-items:center;background:#241c14;border-radius:10px;font-size:11px">PDF</div>':`<img src="${d.url}" alt="">`;
+    return `<div class="doc">${th}<div class="i"><div class="nm">${esc(d.name)}</div>${st}</div>
+      <button class="ico" data-up="${i}">▲</button><button class="ico" data-del="${i}">✕</button></div>`;
+  }).join('');
+  $$('[data-del]').forEach(b=>b.onclick=()=>{DOCS.splice(+b.dataset.del,1);renderDocs();});
+  $$('[data-up]').forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(i>0){[DOCS[i-1],DOCS[i]]=[DOCS[i],DOCS[i-1]];renderDocs();}});
+}
+$('#btnCam').onclick=()=>$('#inCam').click();
+$('#btnFile').onclick=()=>$('#inFile').click();
+$('#btnPdf').onclick=()=>$('#inPdf').click();
+['inCam','inFile','inPdf'].forEach(id=>$('#'+id).onchange=e=>{[...e.target.files].forEach(f=>addDoc(f,f.type==='application/pdf'?'pdf':'img'));e.target.value='';});
+async function pdfToImages(file){
+  const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.min.mjs');
+  pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.6.82/build/pdf.worker.min.mjs';
+  const doc=await pdfjs.getDocument({data:await file.arrayBuffer()}).promise,out=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const page=await doc.getPage(p),vp=page.getViewport({scale:2});
+    const cv=document.createElement('canvas');cv.width=vp.width;cv.height=vp.height;
+    await page.render({canvasContext:cv.getContext('2d'),viewport:vp}).promise;
+    out.push(cv.toDataURL('image/jpeg',.9));
+  }
+  return out;
+}
+$('#btnOcr').onclick=async()=>{
+  if(!DOCS.length){$('#ocrMsg').innerHTML='<span style="color:var(--wr)">ضيف مستند الأول.</span>';return;}
+  const offline=$('#offline').checked;HANDWRITTEN=$('#hand').checked;
+  if(!OCR_ENDPOINT&&!offline){
+    $('#ocrMsg').innerHTML='<span style="color:var(--wr)">قراءة الورق محتاجة اتصال بالإنترنت (قراءة بصرية دقيقة). لو مضطر أوفلاين فعّل «قراءة محلية» — دقتها أقل والأرقام غير موثوقة.</span>';
+    return;
+  }
+  $('#bar').style.display='block';$('#btnOcr').disabled=true;
+  const setP=(p,m)=>{$('#bar i').style.width=p+'%';$('#ocrMsg').textContent=m;};
+  try{
+    OFFLINE_USED=true;
+    if(!ocrWorker){setP(4,'جاري تحميل محرك القراءة…');ocrWorker=await Tesseract.createWorker('ara',1,{logger:m=>{if(m.status==='recognizing text')setP(Math.max(6,Math.round(m.progress*100)),'جاري القراءة…');}});}
+    const texts=[];
+    for(let i=0;i<DOCS.length;i++){
+      const d=DOCS[i];
+      if(d.status==='done'||d.status==='low'){texts.push(d.text);continue;}
+      setP(Math.round(i/DOCS.length*100),`قراءة ${d.name}…`);
+      try{
+        let imgs=[d.url];if(d.kind==='pdf')imgs=await pdfToImages(d.file);
+        let all='',cs=0,cnt=0;
+        for(const img of imgs){const r=await ocrWorker.recognize(img);all+=(r.data.text||'')+'\n';cs+=(r.data.confidence||0);cnt++;}
+        d.text=all.trim();d.conf=cnt?cs/cnt:0;
+        d.status=d.text.length>25?'done':'err';
+        if(d.status==='done'&&d.conf<65)d.status='low';
+        texts.push(d.text);
+      }catch(e){d.status='err';texts.push('');}
+      renderDocs();
+    }
+    $('#caseText').value=texts.join('\n\n———\n\n').trim();
+    setP(100,'خلصت القراءة المحلية. راجع النص والأرقام كلها قبل التحليل.');
+    renderCritical();step(2);
+  }catch(e){$('#ocrMsg').textContent='محرك القراءة مش متاح دلوقتي.';}
+  $('#btnOcr').disabled=false;
+};
+function scanCritical(t){
+  const f=foldNum(t);
+  const dates=[...new Set(f.match(/\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4}/g)||[])];
+  const money=[...new Set(f.match(/\d[\d,\.]{2,}\s*(?:جنيه|ج\.م|ألف|الف|مليون)/g)||[])];
+  const arts=[...new Set(f.match(/(?:المادة|مادة|م)\s*\(?\s*\d+\s*\)?/g)||[])];
+  const nums=[...new Set(f.match(/\b\d{3,}\b/g)||[])].filter(x=>!dates.some(d=>d.includes(x))).slice(0,10);
+  return {dates,money,arts,nums};
+}
+function renderCritical(){
+  const t=$('#caseText').value,box=$('#crit');
+  const sc=scanCritical(t);
+  const chip=(a,c)=>a.length?a.map(x=>`<span class="critchip ${c}">${esc(x)}</span>`).join(''):'<span class="muted">—</span>';
+  box.innerHTML=`<div class="muted" style="margin:14px 0 6px">راجع الأرقام دي بنفسك — هي أخطر حاجة في الشغل القانوني:</div>
+    <div style="font-size:12px;line-height:2.1"><b>تواريخ:</b> ${chip(sc.dates,'d')}<br><b>مبالغ:</b> ${chip(sc.money,'m')}<br><b>إشارات مواد:</b> ${chip(sc.arts,'a')}<br><b>أرقام:</b> ${chip(sc.nums,'n')}</div>`;
+}
+$('#caseText').addEventListener('input',()=>{clearTimeout(window._ct);window._ct=setTimeout(renderCritical,350);});
+
+/* ---------- analysis ---------- */
+const DOMAINS={
+ 'جنائي':['جريمه','جنايه','جنه','عقوبه','حبس','سجن','متهم','نيابه','بلاغ','سرقه','قتل','ضرب','تهديد','تزوير','نصب','مخدرات','اختلاس','تحرش','سب','قذف'],
+ 'مدني':['عقد','التزام','تعويض','ضرر','فسخ','بطلان','ملكيه','حيازه','دين','فايده','رهن','ضمان','اجاره','ايجار','مستاجر','مالك'],
+ 'تجاري':['شركه','تجاري','شيك','كمبياله','افلاس','علامه تجاريه','وكاله','بضاعه','توريد'],
+ 'عمل':['عامل','موظف','اجر','راتب','فصل','استقاله','مكافاه','نهايه الخدمه','اجازه','تامينات'],
+ 'احوال شخصيه':['طلاق','زواج','نفقه','حضانه','مهر','خلع','نسب','ميراث','وصيه'],
+ 'اجراءات':['دعوي','اختصاص','استئناف','نقض','طعن','ميعاد','اعلان','حكم','محكمه','خصومه'],
+ 'ضرائب':['ضريبه','ضريبي','تهرب ضريبي','اقرار ضريبي'],
+ 'عقاري':['شهر عقاري','تسجيل','رهن عقاري','بناء','تراخيص']
+};
+function detectDomains(t){const s=' '+norm(t)+' ',sc={};for(const[d,ws]of Object.entries(DOMAINS))sc[d]=ws.reduce((a,w)=>a+(s.includes(' '+norm(w))?1:0),0);
+  return Object.entries(sc).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);}
+function extract(t){
+  const sc=scanCritical(t);
+  const parties=[];const re=/(?:المدعي|المدعى عليه|المتهم|المجني عليه|الطرف الأول|الطرف الثاني|المستأنف|الشاكي|المشكو في حقه)\s*[:\-–]?\s*([^\n\.،؛]{3,60})/g;let m;
+  while((m=re.exec(t))!==null)parties.push(m[0].trim());
+  const sents=t.split(/[\n\.؛]+/).map(s=>s.trim()).filter(s=>s.length>25);
+  return {dates:sc.dates,money:sc.money,parties:[...new Set(parties)].slice(0,10),sents};
+}
+function bm25(terms,domLaws){
+  const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74,sc=new Map();
+  for(const t of new Set(terms)){
+    let key=null,df=0;
+    if(IDX[t]){key=t;df=decode(IDX[t]).length;}
+    else for(const k in IDX){if(k.startsWith(t)&&t.length>=4){const d=decode(IDX[k]).length;if(d>df){key=k;df=d;}}}
+    if(!key)continue;
+    const idf=Math.log(1+(N-df+.5)/(df+.5));
+    for(const [i,c] of decode(IDX[key])){const dl=(DL&&DL.dl&&DL.dl[i])||avg;
+      sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));}
+  }
+  let arr=[...sc.entries()].sort((a,b)=>b[1]-a[1]);
+  if(domLaws&&domLaws.size>6)arr=arr.filter(([i])=>ARTS[i]&&domLaws.has(ARTS[i].l));
+  return arr.slice(0,8);
+}
+$('#btnAnalyze').onclick=async()=>{
+  const text=$('#caseText').value.trim();
+  if(text.length<40){alert('النص قصير — اقرأ المستندات أو اكتب ملخص القضية.');return;}
+  step(3);
+  const title=$('#caseTitle').value.trim()||'تحليل قضية';
+  const facts=extract(text),doms=detectDomains(text);
+  const domLaws=new Set(LAWS.filter(l=>{const h=norm(l.title+' '+l.name);
+    return doms.some(d=>d==='جنائي'?/عقوبات|اجراءات جنائيه|مخدرات|ارهاب/.test(h)
+      :d==='مدني'?/مدني|اثبات|ايجار|حيازه|تاجير/.test(h)
+      :d==='تجاري'?/تجار|شركات|سوق|بنك|شيك/.test(h)
+      :d==='عمل'?/عمل|تامينات|خدمه مدنيه/.test(h)
+      :d==='احوال شخصيه'?/احوال شخصيه|اسره|ميراث|وصيه/.test(h)
+      :d==='اجراءات'?/مرافعات|اجراءات|تحكيم|اثبات/.test(h)
+      :d==='ضرائب'?/ضريب|دخل|قيمه مضافه|جمارك/.test(h)
+      :d==='عقاري'?/شهر عقاري|تسجيل|بناء|تخطيط/.test(h):false);}).map(l=>l.id));
+  const hits=bm25(dtok(text).slice(0,90),domLaws.size>6?domLaws:null);
+  await ensureArts(hits.map(h=>h[0]));
+  const points=hits.filter(h=>ARTS[h[0]]).map(h=>{
+    const a=h[0],art=ARTS[a],l=LAWS[art.l],at=new Set(dtok(art.t));
+    const fact=facts.sents.find(s=>{const st=new Set(dtok(s));return [...at].filter(w=>st.has(w)).length>=3;})||facts.sents[0]||'';
+    return {id:a,article:art,law:l,fact,score:h[1]};
+  });
+  const weak=[];
+  if(!facts.dates.length)weak.push({t:'مفيش تاريخ واضح في المستند. التواريخ أساس حساب المواعيد والمدد، وغيابها نقطة ضعف.'});
+  if(!facts.parties.length)weak.push({t:'أطراف القضية مش محددين بصيغة واضحة (مدعي/مدعى عليه/متهم)، وده يضعف ربط الوقائع بالأشخاص.'});
+  if(facts.dates.length>1)weak.push({t:'فيه أكتر من تاريخ في المستند — لازم تتأكد إنهم متسقين ومفيش تعارض قبل الاعتماد عليهم.'});
+  if(!points.length)weak.push({t:'مفيش مادة ظاهرة في القاعدة تقابل وقائع المستند.',none:true});
+  renderReport({title,facts,doms,points,weak});
+  step(4);show('s-report');
+};
+function renderReport(R){
+  const hw=HANDWRITTEN?`<div class="warnbox"><b>تحذير:</b> المستند بخط يدوي. القراءة البصرية للخط اليدوي جزئية (نحو ٤٤٪ من الكلمات في اختباراتنا)، والتواريخ والأرقام فيها أخطاء. راجع كل رقم وتاريخ بنفسك.</div>`:'';
+  const off=OFFLINE_USED&&!HANDWRITTEN?`<div class="warnbox"><b>تحذير:</b> القراءة تمت محليًا بدقة منخفضة، والأرقام والتواريخ غير موثوقة. راجعها كلها قبل الاعتماد.</div>`:'';
+  const arts=R.points.map(p=>`<div class="pt">
+    <div class="lb">واقعة من المستند</div>
+    <div class="tx">${esc((p.fact||'').slice(0,320))}</div>
+    <div class="art"><b>مادة ${esc(p.article.n)} — ${esc(lawLabel(p.law))}</b><br>${esc((p.article.t||'').slice(0,650))}${(p.article.t||'').length>650?'…':''}</div>
+    <div class="go"><a href="javascript:void 0" onclick="MZ.openArticle(${p.id})">افتح المادة كاملة ←</a></div></div>`).join('');
+  $('#report').innerHTML=hw+off+`
+  <div class="card" style="margin-top:16px">
+    <h2 class="h-xl" style="margin-top:0">${esc(R.title)}</h2>
+    <p class="muted">${new Date().toLocaleString('ar-EG')} · ${R.points.length} مادة مرتبطة · ${R.doms.length?('مجالات: '+R.doms.join('، ')):'مجال غير محدد'}</p>
+  </div>
+  <div class="card">
+    <h3 class="h-m">الأطراف</h3><p class="muted" style="margin-bottom:14px">${R.facts.parties.length?esc(R.facts.parties.join(' · ')):'مفيش أطراف محددين في النص'}</p>
+    <h3 class="h-m">التواريخ</h3><p class="muted" style="margin-bottom:14px">${R.facts.dates.length?esc(R.facts.dates.join(' · ')):'مفيش تواريخ واضحة'}</p>
+    <h3 class="h-m">المبالغ</h3><p class="muted">${R.facts.money.length?esc(R.facts.money.join(' · ')):'—'}</p>
+  </div>
+  <h3 class="h-l">المواد المرتبطة بالوقائع</h3>
+  ${arts||'<div class="pt none"><div class="tx">مفيش مادة ظاهرة في القاعدة تقابل وقائع المستند.</div></div>'}
+  <h3 class="h-l">نقاط الضعف</h3>
+  ${R.weak.map(w=>`<div class="pt ${w.none?'none':'warn'}"><div class="tx">${esc(w.t)}</div></div>`).join('')}
+  <div class="notice"><b>تنبيه:</b> ده تحليل مساعد مبني على نصوص المواد في القاعدة، مش رأي قانوني ولا بديل عن محامٍ. راجع كل مادة من مصدرها قبل الاعتماد عليها.</div>
+  <div class="row noprint" style="margin:6px 0 20px"><button class="btn" onclick="window.print()">طباعة / PDF</button><button class="btn ghost" onclick="location.reload()">قضية جديدة</button></div>`;
+}
+
+/* ---------- preload ---------- */
+const KEYLAWS=[['58','1937'],['174','2025'],['150','1950'],['131','1948'],['13','1968'],['25','1968'],['17','1999'],['159','1981'],['12','2003'],['14','2025'],['27','1994'],['181','2018'],['119','2008'],['66','1973'],['91','2005'],['67','2016']];
+async function preload(){
+  const btn=$('#btnPreload'),bar=$('#pbar'),msg=$('#pmsg');
+  btn.disabled=true;bar.style.display='block';
+  const CH=(DL&&DL.chunk)||600,sh=new Set();
+  KEYLAWS.forEach(([n,y])=>{const l=LAWS.find(x=>x.num===n&&x.year===y);if(l)for(let i=Math.floor(l.a0/CH);i<=Math.floor((l.a1-1)/CH);i++)sh.add(i);});
+  const list=[...sh];let d=0;
+  for(const s of list){await ensureArts([s*CH]);d++;bar.querySelector('i').style.width=Math.round(d/list.length*100)+'%';msg.textContent=`تم ${d} من ${list.length}`;}
+  msg.textContent='تم تحميل القوانين الأساسية — شغالة أوفلاين.';btn.disabled=false;
+}
+$('#btnPreload').onclick=preload;
+
+/* ---------- boot ---------- */
+async function boot(){
+  await loadCore();
+  $('#st1').textContent=LAWS.length.toLocaleString('ar-EG');
+  $('#st2').textContent=LAWS.reduce((a,l)=>a+l.count,0).toLocaleString('ar-EG');
+  $('#st3').textContent=new Set(LAWS.map(l=>l.src)).size.toLocaleString('ar-EG');
+  buildChips();ready=true;
+  const q=new URLSearchParams(location.search).get('q');
+  if(q){$('#q').value=q;show('s-search',false);doSearch();}
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+boot().catch(e=>{document.getElementById('results').innerHTML='<div class="empty"><b>تعذر تحميل القاعدة</b><p>'+esc(e.message)+'</p></div>';});
