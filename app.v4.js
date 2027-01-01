@@ -186,7 +186,7 @@ $('#btnOcr').onclick=async()=>{
       }catch(e){d.status='err';texts.push('');}
       renderDocs();
     }
-    $('#caseText').value=texts.join('\n\n———\n\n').trim();
+    $('#caseText').value=texts.join('\n\n———\n\n').trim();renderCritical();
     setP(100,'خلصت القراءة. راجع النص وصحّحه قبل التحليل.');
   }catch(e){$('#ocrMsg').textContent='محرك القراءة مش متاح دلوقتي (محتاج إنترنت أول مرة).';}
   $('#btnOcr').disabled=false;
@@ -208,9 +208,19 @@ function detectDomains(text){
   for(const [d,ws] of Object.entries(DOMAINS)){sc[d]=ws.reduce((a,w)=>a+(t.includes(' '+norm(w))?1:0),0);}
   return Object.entries(sc).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).map(x=>x[0]);
 }
+function foldNum(t){return (t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d));}
+function scanCritical(t){
+  const f=foldNum(t);
+  const dates=[...new Set(f.match(/\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4}/g)||[])];
+  const money=[...new Set(f.match(/\d[\d,\.]{2,}\s*(?:جنيه|ج\.م|ألف|الف|مليون)/g)||[])];
+  const arts=[...new Set(f.match(/(?:المادة|مادة|م)\s*\(?\s*\d+\s*\)?/g)||[])];
+  const nums=[...new Set(f.match(/\b\d{3,}\b/g)||[])].filter(x=>!dates.some(d=>d.includes(x))).slice(0,12);
+  return {dates,money,arts,nums};
+}
 function extract(text){
-  const dates=[...new Set((text.match(/\b\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4}\b/g)||[]))];
-  const money=[...new Set((text.match(/\b\d[\d,\.]{2,}\s*(?:جنيه|ج\.م|ألف|الف|مليون)/g)||[]))];
+  const sc=scanCritical(text);
+  const dates=sc.dates;
+  const money=sc.money;
   const parties=[];
   const re=/(?:المدعي|المدعى عليه|المتهم|المجني عليه|الطرف الأول|الطرف الثاني|المستأنف|المستأنف ضده|المدعي بالحق المدني|الشاكي|المشكو في حقه)\s*[:\-–]?\s*([^\n\.،؛]{3,60})/g;
   let m;while((m=re.exec(text))!==null){parties.push(m[0].trim());}
@@ -235,6 +245,15 @@ function bm25(textTerms,domainLaws){
   if(domainLaws&&domainLaws.size>6)arr=arr.filter(([i])=>ARTS[i]&&domainLaws.has(ARTS[i].l));
   return arr.slice(0,10);
 }
+function renderCritical(){
+  const t=$('#caseText').value, box=$('#crit');
+  if(!box)return;
+  const sc=scanCritical(t);
+  const chip=(arr,cls)=>arr.length?arr.map(x=>`<span class="critchip ${cls}">${esc(x)}</span>`).join(''):'<span class="muted">—</span>';
+  box.innerHTML=`<div class="muted" style="margin:10px 0 4px">راجع الأرقام دي بنفسك قبل التحليل (أخطر حاجة في الشغل القانوني):</div>
+  <div style="font-size:12px;line-height:2"><b>تواريخ:</b> ${chip(sc.dates,'d')}<br><b>مبالغ:</b> ${chip(sc.money,'m')}<br><b>إشارات مواد:</b> ${chip(sc.arts,'a')}<br><b>أرقام:</b> ${chip(sc.nums,'n')}</div>`;
+}
+$('#caseText').addEventListener('input',()=>{clearTimeout(window._ct);window._ct=setTimeout(renderCritical,400);});
 $('#btnAnalyze').onclick=async()=>{
   const text=$('#caseText').value.trim();
   if(text.length<40){alert('النص قصير جدًا — اقرأ المستندات أو اكتب ملخص القضية.');return;}
