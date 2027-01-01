@@ -34,10 +34,23 @@ const tok=s=>norm(s).split(' ').filter(w=>w.length>1&&!STOP.has(w));
 const dtok=s=>tok(s).filter(w=>!BOILER.has(w)&&!FILLER.has(w));
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function foldNum(t){return (t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+function numOf(a){return foldNum(String((a&&a.n)!=null?a.n:'')).replace(/^0+(?=\d)/,'');}
 function lawLabel(l){if(!l)return '';if(!l.num)return l.title;if(l.title.includes('رقم')&&l.title.includes(l.year))return l.title;return `${l.title} — رقم ${l.num} لسنة ${l.year}`;}
 
 /* ---------- search ---------- */
 function decode(v){let n=0,out=[];v.split('.').forEach(p=>{const st=p.indexOf('*');const d=parseInt(st<0?p:p.slice(0,st),36);const tf=st<0?1:parseInt(p.slice(st+1),36);n+=d;out.push([n,tf||1]);});return out;}
+function postingsFor(t){
+  const out=new Map();
+  if(IDX[t]){for(const [i,c] of decode(IDX[t]))out.set(i,(out.get(i)||0)+c);}
+  if(t.length>=3){
+    for(const k in IDX){
+      if(k===t||!k.includes(t))continue;
+      const w=k.startsWith(t)?0.55:0.35;
+      for(const [i,c] of decode(IDX[k]))out.set(i,(out.get(i)||0)+c*w);
+    }
+  }
+  return out;
+}
 function search(qstr){
   const q=qstr.trim();
   if(!q)return [];
@@ -48,21 +61,17 @@ function search(qstr){
   }
   const terms=dtok(q); if(!terms.length)return [];
   const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74;
-  const POST={};
-  for(const t of terms){
-    let best=null,bestDf=0;
-    if(IDX[t]){best=t;bestDf=decode(IDX[t]).length;}
-    else for(const key in IDX){if(key.startsWith(t)&&t.length>=3){const df=decode(IDX[key]).length;if(df>bestDf){best=key;bestDf=df;}}}
-    if(best)POST[t]=best;
-  }
-  const sc=new Map();
-  for(const t in POST){
-    const pl=decode(IDX[POST[t]]),df=pl.length,idf=Math.log(1+(N-df+.5)/(df+.5));
+  const sc=new Map(),cov=new Map(),qt=[...new Set(terms)];
+  for(const t of qt){
+    const pl=postingsFor(t); if(!pl.size)continue;
+    const df=pl.size,idf=Math.log(1+(N-df+.5)/(df+.5));
     for(const [i,c] of pl){
       const dl=(DL&&DL.dl&&DL.dl[i])||avg;
       sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));
+      cov.set(i,(cov.get(i)||0)+1);
     }
   }
+  if(qt.length>1)for(const [i,v] of sc)sc.set(i,v*(1+0.55*(cov.get(i)||0)/qt.length));
   return [...sc.entries()].filter(([i])=>!isOff(i)).sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
 }
 function snip(text,terms){
@@ -109,16 +118,26 @@ async function doSearch(){
   if(!q.trim()){box.innerHTML=emptyBox('ابدأ الكتابة للبحث','جرّب كلمة زي «إيجار» أو «تحرش»، أو رقم مادة زي 306، أو رقم قانون زي 131.');return;}
   const res=search(expandQuery(q));
   if(!res.length){box.innerHTML=emptyBox('مفيش نتائج','جرّب كلمة تانية أو رقم قانون/مادة. القاعدة فيها '+LAWS.length+' قانون.');return;}
-  box.innerHTML='<p class="muted" style="margin:6px 0 12px">'+res.length+' نتيجة</p>';
-  await ensureArts(res.map(x=>x.id));
   const terms=dtok(q);
-  box.innerHTML+=res.map(({id})=>{
-    const a=ARTS[id];if(!a)return '';
-    const l=LAWS[a.l];
+  const CH=(DL&&DL.chunk)||600;
+  const groups=new Map();
+  res.forEach(x=>{const sh=Math.floor(x.id/CH);if(!groups.has(sh))groups.set(sh,[]);});
+  const all=[...groups.keys()];
+  box.innerHTML='<p class="muted" style="margin:6px 0 12px">'+res.length+' نتيجة</p><div id="rlist"></div><div id="rmore"></div>';
+  const list=$('#rlist'),more=$('#rmore');
+  const row=(id)=>{const a=ARTS[id];if(!a)return '';const l=LAWS[a.l];
     return `<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${id})">
-      <div class="top"><span class="pill">مادة ${esc(a.n)}</span><span class="law">${esc((l&&l.title||'').slice(0,42))}</span></div>
-      <p>${snip(a.t,terms)}</p></a>`;
-  }).join('');
+      <div class="top"><span class="pill">مادة ${esc(numOf(a))}</span><span class="law">${esc((l&&l.title||'').slice(0,42))}</span></div>
+      <p>${snip(a.t,terms)}</p></a>`;};
+  const paint=()=>{list.innerHTML=res.filter(x=>ARTS[x.id]).map(x=>row(x.id)).join('');};
+  let first=all.slice(0,8),restShards=all.slice(8);
+  await Promise.all(first.map(sh=>ensureArts([sh*CH]).then(paint)));
+  if(restShards.length){
+    more.innerHTML='<button class="btn ghost" id="btnMore">عرض باقي النتائج ('+(res.filter(x=>!ARTS[x.id]).length)+')</button>';
+    $('#btnMore').onclick=async()=>{more.innerHTML='<p class="muted">بجيب باقي النتائج…</p>';
+      await Promise.all(restShards.map(sh=>ensureArts([sh*CH]).then(paint)));
+      more.innerHTML='';};
+  }
 }
 function emptyBox(t,p){return `<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg><b>${t}</b><p>${p}</p></div>`;}
 let tmr;$('#q').addEventListener('input',()=>{clearTimeout(tmr);tmr=setTimeout(doSearch,200);});
@@ -131,7 +150,7 @@ MZ.openArticle=async id=>{
   const saved=getSaved();
   $('#article').innerHTML=`
     <div class="arthead">
-      <div class="artnum">مادة ${esc(a.n)}<small>${esc(l.year)}</small></div>
+      <div class="artnum">مادة ${esc(numOf(a))}<small>${esc(l.year||'')}</small></div>
       <div class="lawbadge">⚖ ${esc(lawLabel(l))}</div>
       <div class="arttext">${esc(a.t)}</div>
     </div>
@@ -152,8 +171,8 @@ MZ.openArticle=async id=>{
   $('#btnShare').onclick=async()=>{const txt=`مادة ${a.n} — ${lawLabel(l)}\n${a.t}\n${l.src}`;
     if(navigator.share){try{await navigator.share({title:'مادة '+a.n,text:txt});}catch(e){}}else{location.href='https://wa.me/?text='+encodeURIComponent(txt);}};
 };
-MZ.prevArt=id=>{if(id>0)MZ.openArticle(id-1);};
-MZ.nextArt=id=>{if(id<ARTS.length-1)MZ.openArticle(id+1);};
+MZ.prevArt=id=>{const l=lawOf(id);const min=l?l.a0:0;if(id>min)MZ.openArticle(id-1);};
+MZ.nextArt=id=>{const l=lawOf(id);const max=l?l.a1-1:ARTS.length-1;if(id<max)MZ.openArticle(id+1);};
 
 /* ---------- saved ---------- */
 function getSaved(){try{return JSON.parse(localStorage.getItem('mz_saved')||'[]');}catch(e){return [];}}
@@ -163,7 +182,7 @@ async function renderSaved(){
   if(!s.length){box.innerHTML=`<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M6 4h12v16l-6-4-6 4z"/></svg><b>مفيش محفوظات</b><p>افتح أي مادة واضغط «حفظ» وهتلاقيها هنا.</p></div>`;return;}
   await ensureArts(s);
   box.innerHTML=s.map(id=>{const a=ARTS[id];if(!a)return '';const l=LAWS[a.l];
-    return `<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${id})"><div class="top"><span class="pill">مادة ${esc(a.n)}</span><span class="law">${esc((l&&l.title||'').slice(0,40))}</span></div><p>${esc((a.t||'').slice(0,200))}</p></a>`;}).join('');
+    return `<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${id})"><div class="top"><span class="pill">مادة ${esc(numOf(a))}</span><span class="law">${esc((l&&l.title||'').slice(0,40))}</span></div><p>${esc((a.t||'').slice(0,200))}</p></a>`;}).join('');
 }
 
 /* ---------- laws ---------- */
@@ -184,7 +203,7 @@ MZ.openLaw=async id=>{
     <p class="muted" style="margin:14px 0">جاري تحميل المواد…</p>`;
   show('s-article');
   await ensureArts(ids);
-  const list=ids.filter(i=>ARTS[i]).map(i=>`<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${i})"><div class="top"><span class="pill">مادة ${esc(ARTS[i].n)}</span></div><p>${esc((ARTS[i].t||'').slice(0,180))}</p></a>`).join('');
+  const list=ids.filter(i=>ARTS[i]).map(i=>`<a class="res" href="javascript:void 0" onclick="MZ.openArticle(${i})"><div class="top"><span class="pill">مادة ${esc(numOf(ARTS[i]))}</span></div><p>${esc((ARTS[i].t||'').slice(0,180))}</p></a>`).join('');
   $('#article').innerHTML=`<div class="arthead"><div class="artnum" style="font-size:22px;letter-spacing:-.5px">${esc(l.title)}</div>
     <div class="lawbadge">${l.num?('رقم '+esc(l.num)+' لسنة '+esc(l.year)):'دستور'} · ${esc(l.count)} مادة</div>
     <a class="lawbadge" href="${esc(l.src)}" target="_blank" rel="noopener" style="margin-inline-start:8px">المصدر ↗</a></div>${list}`;
@@ -256,6 +275,7 @@ $('#btnOcr').onclick=async()=>{
       const texts=[];
       for(let i=0;i<DOCS.length;i++){
         const d=DOCS[i];
+        if(d.status==='done'||d.status==='low'){texts.push(d.text);continue;}
         setP(Math.round(i/DOCS.length*100),`قراءة ${d.name}…`);
         try{
           let imgs=[d.url];if(d.kind==='pdf')imgs=await pdfToImages(d.file);
@@ -306,7 +326,14 @@ $('#btnOcr').onclick=async()=>{
 };
 function scanCritical(t){
   const f=foldNum(t);
-  const dates=[...new Set(f.match(/\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4}/g)||[])];
+  const raw=f.match(/\d{1,2}\s*[\/\-\.]\s*\d{1,2}\s*[\/\-\.]\s*\d{2,4}/g)||[];
+  const ok=(d)=>{const p=d.split(/[\/\-\.]/).map(x=>parseInt(x.trim(),10));
+    if(p.length!==3)return false;const [a,b,y]=p;
+    const yr=y<100?(y>40?1900+y:2000+y):y;
+    if(yr<1900||yr>2100)return false;
+    if(a<1||a>31||b<1||b>12)return false;return true;};
+  const named=f.match(/\d{1,2}\s*(?:من\s*)?(?:يناير|فبراير|مارس|ابريل|أبريل|مايو|يونيو|يوليو|اغسطس|أغسطس|سبتمبر|اكتوبر|أكتوبر|نوفمبر|ديسمبر)\s*(?:سنة\s*)?\d{4}/g)||[];
+  const dates=[...new Set(raw.filter(ok).concat(named))];
   const money=[...new Set(f.match(/\d[\d,\.]{2,}\s*(?:جنيه|ج\.م|ألف|الف|مليون)/g)||[])];
   const arts=[...new Set(f.match(/(?:المادة|مادة|م)\s*\(?\s*\d+\s*\)?/g)||[])];
   const nums=[...new Set(f.match(/\b\d{3,}\b/g)||[])].filter(x=>!dates.some(d=>d.includes(x))).slice(0,10);
@@ -348,12 +375,9 @@ function isOff(id){const l=lawOf(id);return !!(l&&offSet().has(l.id));}
 function bm25(terms,domLaws){
   const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74,sc=new Map();
   for(const t of new Set(terms)){
-    let key=null,df=0;
-    if(IDX[t]){key=t;df=decode(IDX[t]).length;}
-    else for(const k in IDX){if(k.startsWith(t)&&t.length>=4){const d=decode(IDX[k]).length;if(d>df){key=k;df=d;}}}
-    if(!key)continue;
-    const idf=Math.log(1+(N-df+.5)/(df+.5));
-    for(const [i,c] of decode(IDX[key])){const dl=(DL&&DL.dl&&DL.dl[i])||avg;
+    const pl=postingsFor(t); if(!pl.size)continue;
+    const df=pl.size,idf=Math.log(1+(N-df+.5)/(df+.5));
+    for(const [i,c] of pl){const dl=(DL&&DL.dl&&DL.dl[i])||avg;
       sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));}
   }
   let arr=[...sc.entries()].filter(([i])=>!isOff(i)).sort((a,b)=>b[1]-a[1]);
@@ -396,7 +420,7 @@ function renderReport(R){
   const arts=R.points.map(p=>`<div class="pt">
     <div class="lb">واقعة من المستند</div>
     <div class="tx">${esc((p.fact||'').slice(0,320))}</div>
-    <div class="art"><b>مادة ${esc(p.article.n)} — ${esc(lawLabel(p.law))}</b><br>${esc((p.article.t||'').slice(0,650))}${(p.article.t||'').length>650?'…':''}</div>
+    <div class="art"><b>مادة ${esc(numOf(p.article))} — ${esc(lawLabel(p.law))}</b><br>${esc((p.article.t||'').slice(0,650))}${(p.article.t||'').length>650?'…':''}</div>
     <div class="go"><a href="javascript:void 0" onclick="MZ.openArticle(${p.id})">افتح المادة كاملة ←</a></div></div>`).join('');
   $('#report').innerHTML=hw+off+`
   <div class="card" style="margin-top:16px">
