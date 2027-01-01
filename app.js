@@ -60,7 +60,7 @@ function snippet(text,terms){
   return (s>0?'… ':'')+out+' …';
 }
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function lawLabel(l){return l.num?`${l.title} — رقم ${l.num} لسنة ${l.year}`:l.title;}
+function lawLabel(l){if(!l.num)return l.title;if(l.title.includes('رقم')&&l.title.includes(l.year))return l.title;return `${l.title} — رقم ${l.num} لسنة ${l.year}`;}
 function render(list,terms,note){
   const box=$('#results');
   if(!list.length){box.innerHTML=`<div class="card"><p class="muted">${note||'مفيش نتائج. جرّب كلمة تانية أو رقم قانون/مادة.'}</p></div>`;return;}
