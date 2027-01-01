@@ -446,17 +446,20 @@ async function ask(q){
   THREAD.push({role:'me',text:q});renderThread();
   THREAD.push({role:'bot',text:'ببحث في نصوص المواد…',arts:[]});renderThread();
   let res=search(expandQuery(q));
-  // rerank: favour articles that actually contain more of the query's distinctive words
-  const qt=dtok(expandQuery(q));
+  // rank by IDF-weighted coverage of the question's own words, then by BM25
+  const qt=dtok(q);
+  const N=(DL&&DL.n)||1;
+  const idfOf=t=>{const p=IDX[t];if(!p)return 0;const df=decode(p).length;return Math.log(1+(N-df+0.5)/(df+0.5));};
+  const wTotal=qt.reduce((a,t)=>a+idfOf(t),0)||1;
   if(res.length){
-    await ensureArts(res.slice(0,24).map(r=>r.id));
-    res=res.slice(0,24).map(r=>{
-      const a=ARTS[r.id]; if(!a)return {id:r.id,score:r.score,hits:0};
+    await ensureArts(res.slice(0,30).map(r=>r.id));
+    res=res.slice(0,30).map(r=>{
+      const a=ARTS[r.id]; if(!a)return {id:r.id,score:r.score,cov:0};
       const set=new Set(dtok(a.t));
-      const hits=qt.filter(w=>set.has(w)).length;
-      const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?1:0;
-      return {id:r.id,score:r.score,hits,phrase};
-    }).sort((x,y)=>(y.hits-x.hits)||(y.phrase-x.phrase)||(y.score-x.score)).concat(res.slice(24));
+      const cov=qt.filter(w=>set.has(w)).reduce((x,w)=>x+idfOf(w),0)/wTotal;
+      const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?0.2:0;
+      return {id:r.id,score:r.score,cov:cov+phrase};
+    }).sort((x,y)=>(y.cov-x.cov)||(y.score-x.score)).concat(res.slice(30));
   }
   const top=res.slice(0,3);
   if(!top.length){
