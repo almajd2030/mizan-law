@@ -136,7 +136,8 @@ function search(qstr,q0){
     sc.set(i,v*m);}
   if(TB&&sc.size){
     const mx=Math.max(...sc.values());
-    for(const [id,f] of TB){if(f>=6){const cur=sc.get(id)||0;if(cur<mx*1.05)sc.set(id,mx*1.05);}}
+    const arts=[...TB.entries()].filter(([,f])=>f>=6);
+    arts.forEach(([id],k)=>{const floor=mx*(1.06+0.03*(arts.length-k));const cur=sc.get(id)||0;if(cur<floor)sc.set(id,floor);});
   }
   return [...sc.entries()].filter(([i])=>!isOff(i)).sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
 }
