@@ -341,6 +341,7 @@ function extract(t){
   const sents=t.split(/[\n\.؛]+/).map(s=>s.trim()).filter(s=>s.length>25);
   return {dates:sc.dates,money:sc.money,parties:[...new Set(parties)].slice(0,10),sents};
 }
+function lawOf(id){let lo=0,hi=LAWS.length-1;while(lo<=hi){const m=(lo+hi)>>1,l=LAWS[m];if(id<l.a0)hi=m-1;else if(id>=l.a1)lo=m+1;else return l;}return null;}
 function bm25(terms,domLaws){
   const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74,sc=new Map();
   for(const t of new Set(terms)){
@@ -353,7 +354,7 @@ function bm25(terms,domLaws){
       sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));}
   }
   let arr=[...sc.entries()].sort((a,b)=>b[1]-a[1]);
-  if(domLaws&&domLaws.size>6)arr=arr.filter(([i])=>ARTS[i]&&domLaws.has(ARTS[i].l));
+  if(domLaws&&domLaws.size>6)arr=arr.filter(([i])=>{const l=lawOf(i);return l&&domLaws.has(l.id);});
   return arr.slice(0,8);
 }
 $('#btnAnalyze').onclick=async()=>{
