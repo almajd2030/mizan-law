@@ -139,6 +139,8 @@ function renderDocs(){
   $$('[data-del]').forEach(b=>b.onclick=()=>{DOCS.splice(+b.dataset.del,1);renderDocs();});
   $$('[data-up]').forEach(b=>b.onclick=()=>{const i=+b.dataset.up;if(i>0){[DOCS[i-1],DOCS[i]]=[DOCS[i],DOCS[i-1]];renderDocs();}});
 }
+if($('#btnPreload'))$('#btnPreload').onclick=preload;
+if($('#preloadCard'))$('#preloadCard').style.display='block';
 $('#btnCam').onclick=()=>$('#inCam').click();
 $('#btnFile').onclick=()=>$('#inFile').click();
 $('#btnPdf').onclick=()=>$('#inPdf').click();
@@ -282,6 +284,17 @@ function renderReport(R){
   <h3>نقاط الضعف</h3>${R.weak.map(w=>`<div class="pt ${w.none?'none':'warn'}"><div class="tx">${esc(w.t)}</div></div>`).join('')||'<div class="pt"><div class="tx">لا توجد ملاحظات ظاهرة.</div></div>'}
   <div class="card"><p class="muted"><b>تنبيه:</b> ده تحليل مساعد مبني على نصوص المواد في القاعدة، مش رأي قانوني ولا بديل عن محامٍ. راجع كل مادة من مصدرها قبل الاعتماد عليها.</p>
   <div class="row noprint" style="margin-top:10px"><button class="btn" onclick="window.print()">طباعة / PDF</button><button class="btn ghost" onclick="location.reload()">قضية جديدة</button></div></div>`;
+}
+const KEYLAWS=[['58','1937'],['174','2025'],['150','1950'],['131','1948'],['13','1968'],['25','1968'],['17','1999'],['159','1981'],['12','2003'],['14','2025'],['27','1994'],['181','2018'],['119','2008'],['66','1973'],['91','2005'],['67','2016']];
+async function preload(){
+  const btn=$('#btnPreload'),bar=$('#pbar'),msg=$('#pmsg');
+  btn.disabled=true;bar.style.display='block';
+  const CH=(DL&&DL.chunk)||600, shards=new Set();
+  KEYLAWS.forEach(([n,y])=>{const l=LAWS.find(x=>x.num===n&&x.year===y);if(l){for(let i=Math.floor(l.a0/CH);i<=Math.floor((l.a1-1)/CH);i++)shards.add(i);}});
+  const list=[...shards];let done=0;
+  for(const s of list){await ensureArts([s*CH]);done++;bar.querySelector('i').style.width=Math.round(done/list.length*100)+'%';msg.textContent=`تم ${done} من ${list.length}`;}
+  msg.textContent='تم تحميل القوانين الأساسية — شغالة أوفلاين.';btn.disabled=false;
+  try{localStorage.setItem('preload','1');}catch(e){}
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
 boot().catch(e=>{document.getElementById('results').innerHTML='<div class="card"><p class="muted">تعذر تحميل قاعدة النصوص: '+e.message+'</p></div>';});
