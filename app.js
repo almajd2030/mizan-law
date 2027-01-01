@@ -10,14 +10,14 @@ const STOP=new Set('من في على الى عن ان انه التي الذي �
 const tok=s=>norm(s).split(' ').filter(w=>w.length>1&&!STOP.has(w));
 
 async function boot(){
-  const [laws,idx]=await Promise.all([fetch('data/laws.json').then(r=>r.json()),fetch('data/idx.json').then(r=>r.json())]);
+  const [laws,idx]=await Promise.all([fetch('data/laws.json?v=3').then(r=>r.json()),fetch('data/idx.json?v=3').then(r=>r.json())]);
   LAWS=laws;IDX=idx;
   $('#s1').textContent=LAWS.length.toLocaleString('ar-EG');
   $('#s2').textContent=LAWS.reduce((a,l)=>a+l.count,0).toLocaleString('ar-EG');
   $('#s3').textContent=new Set(LAWS.map(l=>l.src)).size.toLocaleString('ar-EG');
   buildChips();ready=true;
   const q=new URLSearchParams(location.search).get('q'); if(q){$('#q').value=q;doSearch();}
-  const h=await fetch('data/articles.json').then(r=>r.json()); ARTS=h;
+  const h=await fetch('data/articles.json?v=3').then(r=>r.json()); ARTS=h;
 }
 function buildChips(){
   const pick=['قانون العقوبات','القانون المدني','قانون الإجراءات الجنائية','قانون المرافعات','قانون العمل','قانون الشركات','الدستور','قانون الإيجار'];
@@ -34,7 +34,7 @@ function decode(v){let n=0,out=[];v.split('.').forEach(p=>{n+=parseInt(p,36);out
 const BOILER=new Set('قانون ماده وزير الوزراء يعمل نشر الجريده الرسميه صدر قصر الجمهوريه تنفيذ احكام نص هذا القانونين تلغي مكرر بشان شان بتاريخ تاريخ رقم سنه'.split(' '));
 function dtok(t){return tok(t).filter(w=>!BOILER.has(w));}
 let DL=null;
-async function loadDL(){if(!DL){try{DL=await fetch('data/dl.json').then(r=>r.json());}catch(e){DL={avg:76,dl:[]};}}return DL;}
+async function loadDL(){if(!DL){try{DL=await fetch('data/dl.json?v=3').then(r=>r.json());}catch(e){DL={avg:76,dl:[]};}}return DL;}
 function search(qstr){
   const q=qstr.trim();
   if(/^\d+$/.test(q)){
