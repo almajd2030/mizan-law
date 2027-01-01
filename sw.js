@@ -1,4 +1,4 @@
-const C='mizan-v9';
+const C='mizan-v10';
 const ASSETS=['./','./index.html','./app.css','./app.v6.js','./manifest.webmanifest','./icon.svg','./data/laws.json','./data/idx.json','./data/dl.json'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS).catch(()=>{})))});
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
