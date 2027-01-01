@@ -56,7 +56,7 @@ header{position:sticky;top:0;z-index:30;background:rgba(247,245,240,.92);backdro
 .ph span{color:var(--mu);font-size:11.5px;font-weight:700;text-align:center;padding:0 6px;line-height:1.6}
 .ph:not(.empty) span{display:none}
 .photos-cap{font-size:11.5px;color:var(--mu);margin:0 0 10px;text-align:center}
-.ph-wide{flex:none;width:100%;height:auto;aspect-ratio:16/9;border-radius:20px;margin:6px 0 12px}
+.ph-portrait{flex:none;width:min(76%,300px);height:auto;aspect-ratio:4/5;border-radius:22px;margin:8px auto 16px;border-style:solid;box-shadow:var(--sh2)}
 .searchbox{display:flex;align-items:center;gap:11px;background:var(--card);border:1px solid var(--ln);border-radius:var(--r);padding:15px 16px;box-shadow:var(--sh)}
 .searchbox input{flex:1;background:none;border:0;outline:none;color:var(--ink);font:inherit;font-size:15px}
 .searchbox svg{width:20px;height:20px;color:var(--br);flex:0 0 20px}
@@ -308,7 +308,7 @@ nav svg{width:21px;height:21px}
 
 <section class="screen" id="s-about">
   <h2 class="h-xl">عن المكتب</h2>
-  <div class="ph ph-wide empty"><img src="./assets/photos/office.jpg" alt="صورة المكتب" onload="this.parentNode.classList.remove('empty')" onerror="this.remove()"><span>مكان صورة المكتب أو صورة شخصية</span></div>
+  <div class="ph ph-portrait empty"><img src="./assets/photos/office.jpg" alt="فتحى السعيد المحامى" onload="this.parentNode.classList.remove('empty')" onerror="this.remove()"><span>مكان الصورة الشخصية</span></div>
   <div class="card">
     <p class="sub">فتحى السعيد المحامى — قاعدة نصوص قانونية مصرية مع بحث عربي سريع يعمل أوفلاين، وأداة لقراءة مستندات القضية وربط وقائعها بنصوص المواد، وشاشة «اسأل واستشير» اللي بترد من النصوص.</p>
     <h3 class="h-m">قاعدة الدقة</h3>
