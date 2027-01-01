@@ -75,7 +75,12 @@ function search(qstr){
       cov.set(i,(cov.get(i)||0)+1);
     }
   }
-  if(qt.length>1)for(const [i,v] of sc)sc.set(i,v*(1+0.55*(cov.get(i)||0)/qt.length));
+  const KI=keyIds(),SU=superseded();
+  for(const [i,v] of sc){const l=lawOf(i);if(!l)continue;let m=1;
+    if(qt.length>1)m*=(1+0.55*(cov.get(i)||0)/qt.length);
+    if(KI.has(l.id))m*=1.22;
+    if(SU.has(l.id))m*=0.72;
+    sc.set(i,v*m);}
   return [...sc.entries()].filter(([i])=>!isOff(i)).sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
 }
 function snip(text,terms){
@@ -376,6 +381,21 @@ function lawOf(id){let lo=0,hi=LAWS.length-1;while(lo<=hi){const m=(lo+hi)>>1,l=
 let OFFLAWS=null;
 function offSet(){if(OFFLAWS)return OFFLAWS;OFFLAWS=new Set(LAWS.filter(l=>/غزه|فلسطين|المنطقه الواقعه/.test(norm(l.title+' '+l.name))).map(l=>l.id));return OFFLAWS;}
 function isOff(id){const l=lawOf(id);return !!(l&&offSet().has(l.id));}
+let KEYIDS=null,SUPIDS=null;
+function keyIds(){
+  if(KEYIDS)return KEYIDS;
+  const KEY=[['58','1937'],['174','2025'],['150','1950'],['131','1948'],['13','1968'],['25','1968'],['17','1999'],['159','1981'],['12','2003'],['14','2025'],['27','1994'],['181','2018'],['119','2008'],['66','1973'],['91','2005'],['67','2016'],['49','1977'],['38','1994'],['10','2004']];
+  KEYIDS=new Set(LAWS.filter(l=>KEY.some(([n,y])=>l.num===n&&l.year===y)).map(l=>l.id));
+  return KEYIDS;
+}
+function superseded(){
+  if(SUPIDS)return SUPIDS;
+  SUPIDS=new Set();
+  const g={};
+  LAWS.forEach(l=>{const k=norm(String(l.title||'').replace(/[0-9]+/g,' ')).slice(0,44);if(k)(g[k]=g[k]||[]).push(l);});
+  Object.values(g).forEach(arr=>{if(arr.length>1){const maxY=Math.max(...arr.map(x=>parseInt(x.year,10)||0));arr.forEach(x=>{if((parseInt(x.year,10)||0)<maxY)SUPIDS.add(x.id);});}});
+  return SUPIDS;
+}
 function bm25(terms,domLaws){
   const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74,sc=new Map();
   for(const t of new Set(terms)){
