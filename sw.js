@@ -1,5 +1,5 @@
-const C='mizan-v3';
-const ASSETS=['./','./index.html','./app.css','./app.js','./manifest.webmanifest','./icon.svg','./data/laws.json','./data/idx.json'];
+const C='mizan-v4';
+const ASSETS=['./','./index.html','./app.css','./app.js','./manifest.webmanifest','./icon.svg','./data/laws.json','./data/idx.json','./data/dl.json'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(ASSETS).catch(()=>{})))});
 self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch',e=>{
