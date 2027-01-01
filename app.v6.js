@@ -28,9 +28,10 @@ function norm(s){return (s||'').normalize('NFKC').replace(DIAC,'')
  .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
  .replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\w\u0600-\u06FF]+/g,' ').trim().toLowerCase();}
 const STOP=new Set('من في على الى عن ان انه التي الذي هذا هذه هو هي ما لا لم لن قد كان كانت يكون مع او ثم بل كل بعض غير بين عند'.split(' '));
+const FILLER=new Set('ايه إيه لو ازاي ازاى ليه هل مين امتى فين ممكن عايز عايزه عايزة يعني كده'.split(' '));
 const BOILER=new Set('قانون ماده وزير الوزراء يعمل نشر الجريده الرسميه صدر قصر الجمهوريه تنفيذ احكام نص هذا القانونين تلغي مكرر بشان شان بتاريخ تاريخ رقم سنه'.split(' '));
 const tok=s=>norm(s).split(' ').filter(w=>w.length>1&&!STOP.has(w));
-const dtok=s=>tok(s).filter(w=>!BOILER.has(w));
+const dtok=s=>tok(s).filter(w=>!BOILER.has(w)&&!FILLER.has(w));
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function foldNum(t){return (t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
 function lawLabel(l){if(!l)return '';if(!l.num)return l.title;if(l.title.includes('رقم')&&l.title.includes(l.year))return l.title;return `${l.title} — رقم ${l.num} لسنة ${l.year}`;}
@@ -458,8 +459,8 @@ async function ask(q){
       const set=new Set(dtok(a.t));
       const cov=qt.filter(w=>set.has(w)).reduce((x,w)=>x+idfOf(w),0)/wTotal;
       const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?0.2:0;
-      return {id:r.id,score:r.score,cov:cov+phrase};
-    }).sort((x,y)=>(y.cov-x.cov)||(y.score-x.score)).concat(res.slice(30));
+      return {id:r.id,score:r.score*(1+0.35*cov)+phrase};
+    }).sort((x,y)=>y.score-x.score).concat(res.slice(30));
   }
   const top=res.slice(0,3);
   if(!top.length){
