@@ -28,14 +28,14 @@ async function ensureArts(ids){
 const DIAC=/[\u0617-\u061A\u064B-\u0652\u0670\u06D6-\u06ED\u0640\u060C\u061B\u061F\u066B\u066C\u066D\u00AB\u00BB]/g;
 function norm(s){return (s||'').normalize('NFKC').replace(DIAC,'')
  .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
- .replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\w\u0600-\u06FF]+/g,' ').trim().toLowerCase();}
+ .replace(/[٠-٩۰-۹]/g,d=>{const i='٠١٢٣٤٥٦٧٨٩'.indexOf(d);return i>=0?i:'۰۱۲۳۴۵۶۷۸۹'.indexOf(d);}).replace(/[^\w\u0600-\u06FF]+/g,' ').trim().toLowerCase();}
 const STOP=new Set('من في على الى عن ان انه التي الذي هذا هذه هو هي ما لا لم لن قد كان كانت يكون مع او ثم بل كل بعض غير بين عند'.split(' '));
 const FILLER=new Set('ايه إيه لو ازاي ازاى ليه هل مين امتى فين ممكن عايز عايزه عايزة يعني كده'.split(' '));
 const BOILER=new Set('قانون ماده وزير الوزراء يعمل نشر الجريده الرسميه صدر قصر الجمهوريه تنفيذ احكام نص هذا القانونين تلغي مكرر بشان شان بتاريخ تاريخ رقم سنه'.split(' '));
 const tok=s=>norm(s).split(' ').filter(w=>w.length>1&&!STOP.has(w));
 const dtok=s=>tok(s).filter(w=>!BOILER.has(w)&&!FILLER.has(w));
 const esc=s=>(s==null?'':String(s)).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function foldNum(t){return (t||'').replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d));}
+function foldNum(t){return (t||'').replace(/[٠-٩۰-۹]/g,d=>{const i='٠١٢٣٤٥٦٧٨٩'.indexOf(d);return i>=0?i:'۰۱۲۳۴۵۶۷۸۹'.indexOf(d);});}
 function numOf(a){return foldNum(String((a&&a.n)!=null?a.n:'')).replace(/^0+(?=\d)/,'');}
 function lawLabel(l){if(!l)return '';if(!l.num)return l.title;if(l.title.includes('رقم')&&l.title.includes(l.year))return l.title;return `${l.title} — رقم ${l.num} لسنة ${l.year}`;}
 
