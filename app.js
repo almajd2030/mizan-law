@@ -32,24 +32,35 @@ function buildChips(){
 function decode(v){let n=0,out=[];v.split('.').forEach(p=>{n+=parseInt(p,36);out.push(n);});return out;}
 function search(qstr){
   const q=qstr.trim();
-  if(/^\d+$/.test(q)){ // article number search
+  if(/^\d+$/.test(q)){
     const want=parseInt(q,10);
-    const hits=ARTS.map((a,i)=>({i})).filter(x=>parseInt(ARTS[x.i].n,10)===want);
-    return hits.map(h=>({a:ARTS[h.i],score:1}));
+    return ARTS.map(a=>({a})).filter(x=>parseInt(x.a.n,10)===want).map(x=>({a:x.a,score:1}));
   }
   const terms=tok(q); if(!terms.length)return [];
-  const scores=new Map();
-  terms.forEach((t,ti)=>{
-    // exact + prefix match over vocabulary
+  const N=ARTS.length||1, DF={}, POST={};
+  for(const t of terms){
+    let best=null,bestDf=0;
     for(const key in IDX){
-      if(key===t||(key.startsWith(t)&&t.length>=3)){
-        const w=key===t?1:0.55;
-        decode(IDX[key]).forEach(id=>scores.set(id,(scores.get(id)||0)+w*(key===t?1:0.6)));
-      }
+      if(key===t){best=key;bestDf=decode(IDX[key]).length;break;}
     }
-  });
-  const arr=[...scores.entries()].sort((a,b)=>b[1]-a[1]).slice(0,60).map(([i,s])=>({a:ARTS[i],score:s}));
-  return arr;
+    if(!best){for(const key in IDX){if(key.startsWith(t)&&t.length>=3){const df=decode(IDX[key]).length;if(df>bestDf){best=key;bestDf=df;}}}}
+    if(best){DF[t]=bestDf;POST[t]=best;}
+  }
+  const scores=new Map();
+  const BOIL=/على الوزراء|يعمل به من|ينشر فى الجريدة الرسمية|ينشر في الجريدة الرسمية|تلغى المواد/;
+  for(const t in POST){
+    const key=POST[t], df=DF[t]||1, idf=Math.log(1+N/df);
+    const exact=(key===t)?1:0.55;
+    decode(IDX[key]).forEach(id=>{
+      const a=ARTS[id]; if(!a)return;
+      let add=idf*exact;
+      const law=LAWS[a.l];
+      if(law&&norm(law.title+' '+law.name).includes(t)) add+=idf*0.8;
+      if(a.t.length<420&&BOIL.test(a.t)) add*=0.25;
+      scores.set(id, (scores.get(id)||0)+add);
+    });
+  }
+  return [...scores.entries()].sort((a,b)=>b[1]-a[1]).slice(0,60).map(([i,s])=>({a:ARTS[i],score:s}));
 }
 function snippet(text,terms){
   const t=norm(text);let pos=-1;
