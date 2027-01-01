@@ -1,11 +1,24 @@
 {
+  "id": "/mizan-law/",
   "name": "الميزان — القانون المصري",
   "short_name": "الميزان",
+  "description": "قاعدة نصوص القانون المصري: بحث في المواد، وتصوير مستندات القضية وتحليلها بربط الوقائع بالمواد. مساعد بحث ومراجعة، وليس رأيًا قانونيًا.",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "./",
+  "scope": "./",
   "display": "standalone",
-  "background_color": "#0d0b09",
-  "theme_color": "#0d0b09",
-  "icons": [{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+  "orientation": "portrait",
+  "background_color": "#0b0a09",
+  "theme_color": "#0b0a09",
+  "categories": ["productivity", "education", "reference"],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "screenshots": [
+    {"src": "screenshot-1.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "الرئيسية — مداخل البحث وتحليل القضية"},
+    {"src": "screenshot-2.png", "sizes": "390x844", "type": "image/png", "form_factor": "narrow", "label": "عرض المادة بنصها وشارة القانون"}
+  ]
 }
