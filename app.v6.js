@@ -6,7 +6,9 @@ const MZ={};
 window.MZ=MZ;
 
 /* ---------- data ---------- */
+let NUMS=null;
 async function loadCore(){
+  fetch('data/nums.json?v=1').then(r=>r.json()).then(j=>{NUMS=j;}).catch(()=>{});
   const [l,i,d]=await Promise.all([
     fetch('data/laws.json?v=5').then(r=>r.json()),
     fetch('data/idx.json?v=5').then(r=>r.json()),
@@ -55,8 +57,10 @@ function search(qstr){
   const q=qstr.trim();
   if(!q)return [];
   if(/^\d+$/.test(q)){
-    const want=parseInt(q,10),out=[];
-    LAWS.forEach(l=>{if(parseInt(l.num,10)===want)for(let i=l.a0;i<l.a1;i++)out.push({id:i,score:1});});
+    const want=parseInt(q,10),out=[],seen=new Set();
+    LAWS.forEach(l=>{if(parseInt(l.num,10)===want)for(let i=l.a0;i<l.a1;i++){if(!seen.has(i)){seen.add(i);out.push({id:i,score:2});}}});
+    const byNum=(NUMS&&(NUMS[q]||NUMS[String(want)]))||[];
+    byNum.forEach(i=>{if(!seen.has(i)){seen.add(i);out.push({id:i,score:1.5});}});
     return out.slice(0,200);
   }
   const terms=dtok(q); if(!terms.length)return [];
