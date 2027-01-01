@@ -421,7 +421,19 @@ async function ask(q){
   q=q.trim(); if(!q)return;
   THREAD.push({role:'me',text:q});renderThread();
   THREAD.push({role:'bot',text:'ببحث في نصوص المواد…',arts:[]});renderThread();
-  const res=search(q);
+  let res=search(q);
+  // rerank: favour articles that actually contain more of the query's distinctive words
+  const qt=dtok(q);
+  if(res.length){
+    await ensureArts(res.slice(0,24).map(r=>r.id));
+    res=res.slice(0,24).map(r=>{
+      const a=ARTS[r.id]; if(!a)return r;
+      const set=new Set(dtok(a.t));
+      const hits=qt.filter(w=>set.has(w)).length;
+      const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?0.35:0;
+      return {id:r.id,score:r.score*(1+0.45*hits+phrase)};
+    }).sort((x,y)=>y.score-x.score).concat(res.slice(24));
+  }
   const top=res.slice(0,3);
   if(!top.length){
     THREAD[THREAD.length-1]={role:'bot',text:'مفيش مادة ظاهرة في القاعدة تقيس على السؤال ده. جرّب تصيغه بكلمات من القانون (مثلاً «فصل تعسفي»، «إيجار»، «نفقة»، «شيك بدون رصيد») أو ابحث بالكلمة في شاشة البحث.',arts:[]};
