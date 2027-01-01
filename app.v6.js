@@ -44,7 +44,7 @@ function decode(v){let n=0,out=[];v.split('.').forEach(p=>{const st=p.indexOf('*
 const TOPICS=[
  {k:['ايجار','ايجارات','الايجار','مستاجر','مؤجر','اخلاء','طرد من العين','زياده الايجار','قيمه ايجاريه','عين مؤجره','تأجير','ايجار قديم','ايجار جديد'],laws:[['49','1977'],['4','1996'],['131','1948']],arts:[['49','1977','29'],['49','1977','24'],['49','1977','1'],['131','1948','597']]},
  {k:['فصل تعسفي','انهاء الخدمه','فصل من العمل','مكافاه','مستحقات','اجر','راتب','مرتب','استقاله','اجازه','ساعات العمل','عامل','موظف','عمل'],laws:[['14','2025'],['12','2003'],['148','2019']],arts:[['12','2003','122'],['12','2003','67'],['12','2003','34']]},
- {k:['تحرش','تحرش جنسي'],laws:[['58','1937'],['14','2025']],arts:[['58','1937','306']]},
+ {k:['تحرش','تحرش جنسي'],laws:[['58','1937'],['14','2025']],arts:[['58','1937','306',3]]},
  {k:['سرقه بالاكراه','سرقة بالاكراه','سرقه باكراه'],laws:[['58','1937']],arts:[['58','1937','314']]},
  {k:['قتل','قتل عمد'],laws:[['58','1937']],arts:[['58','1937','234']]},
  {k:['نصب','احتيال'],laws:[['58','1937']],arts:[['58','1937','336']]},
@@ -68,11 +68,12 @@ const TOPICS=[
  {k:['محكمه اقتصاديه'],laws:[['120','2008']],arts:[]}
 ];
 let TOPICMAP=null;
-function artId(num,year,no){
+function artId(num,year,no,occ){
   const l=LAWS.find(x=>x.num===num&&x.year===year); if(!l)return null;
-  const cands=(NUMS&&NUMS[String(no)])||[];
-  for(const id of cands){const ll=lawOf(id);if(ll&&ll.id===l.id)return id;}
-  return null;
+  const cands=((NUMS&&NUMS[String(no)])||[]).filter(id=>{const ll=lawOf(id);return ll&&ll.id===l.id;});
+  if(!cands.length)return null;
+  const k=Math.min(Math.max((occ||1)-1,0),cands.length-1);
+  return cands.sort((a,b)=>a-b)[k];
 }
 function topicBoost(q){
   if(!q)return null;
@@ -80,7 +81,7 @@ function topicBoost(q){
     TOPICMAP=new Map();
     TOPICS.forEach(t=>{
       t.ids=t.laws.map(([n,y])=>{const l=LAWS.find(x=>x.num===n&&x.year===y);return l?l.id:null;}).filter(x=>x!==null);
-      t.aids=(t.arts||[]).map(([n,y,a])=>artId(n,y,a)).filter(x=>x!==null);
+      t.aids=(t.arts||[]).map(([n,y,a,o])=>artId(n,y,a,o)).filter(x=>x!==null);
     });
   }
   const qs=' '+norm(q)+' ';
