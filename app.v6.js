@@ -41,6 +41,39 @@ function lawLabel(l){if(!l)return '';if(!l.num)return l.title;if(l.title.include
 
 /* ---------- search ---------- */
 function decode(v){let n=0,out=[];v.split('.').forEach(p=>{const st=p.indexOf('*');const d=parseInt(st<0?p:p.slice(0,st),36);const tf=st<0?1:parseInt(p.slice(st+1),36);n+=d;out.push([n,tf||1]);});return out;}
+const TOPICS=[
+ {k:['ايجار','ايجارات','الايجار','مستاجر','مؤجر','اخلاء','طرد من العين','زياده الايجار','قيمه ايجاريه','عين مؤجره','تأجير','ايجار قديم','ايجار جديد'],laws:[['49','1977'],['4','1996'],['131','1948']]},
+ {k:['فصل تعسفي','انهاء الخدمه','مكافاه','مستحقات','اجر','راتب','مرتب','استقاله','اجازه','ساعات العمل','عامل','موظف','عمل'],laws:[['14','2025'],['12','2003'],['148','2019']]},
+ {k:['جريمه','جنايه','جنحه','عقوبه','حبس','سرقه','سرقة بالاكراه','قتل','ضرب','تهديد','نصب','اختلاس','تزوير','تحرش','سب','قذف','مخدرات','رشوه'],laws:[['58','1937'],['182','1960']]},
+ {k:['محضر','بلاغ','نيابه','حبس احتياطي','اجراءات جنائيه','معارضه','جنحه مباشره'],laws:[['174','2025'],['150','1950']]},
+ {k:['دعوي','مرافعه','استئناف','نقض','ميعاد','اعلان','اختصاص','حكم','تنفيذ','خصومه'],laws:[['13','1968']]},
+ {k:['طلاق','خلع','نفقه','حضانه','مهر','ميراث','وصيه','نسب','زواج','رويه','مسكن الزوجيه','قائمه منقولات'],laws:[['25','1920'],['1','2000'],['10','2004']]},
+ {k:['ضريبه','ضريبه دخل','ضريبه القيمه المضافه','تهرب ضريبي','اقرار ضريبي','جمارك'],laws:[['91','2005'],['67','2016']]},
+ {k:['تامينات','معاش','تامين اجتماعي'],laws:[['148','2019']]},
+ {k:['شركه','شركات','مساهمه','جمعيه عموميه','تاسيس شركه','رئيس مجلس الاداره'],laws:[['159','1981']]},
+ {k:['تحكيم','هيئه تحكيم','شرط تحكيم'],laws:[['27','1994']]},
+ {k:['بناء','ترخيص بناء','مخالفه بناء','تعلبه','ترميم','هدم'],laws:[['119','2008']]},
+ {k:['شهر عقاري','تسجيل عقاري','صحيفه عينيه','سماع شهره'],laws:[['114','1946']]},
+ {k:['شيك','كمبياله','شيك بدون رصيد','سجل تجاري','تاجر'],laws:[['17','1999']]},
+ {k:['مخالفه مروريه','رخصه قياده','حادثه','سياره','مرور'],laws:[['66','1973']]},
+ {k:['مستهلك','سلعه معيبه','ضمان','استبدال','استرجاع'],laws:[['181','2018']]},
+ {k:['محكمه اقتصاديه'],laws:[['120','2008']]}
+];
+let TOPICMAP=null;
+function topicBoost(q){
+  if(!q)return null;
+  if(!TOPICMAP){
+    TOPICMAP=new Map();
+    TOPICS.forEach((t,i)=>{t.ids=t.laws.map(([n,y])=>{const l=LAWS.find(x=>x.num===n&&x.year===y);return l?l.id:null;}).filter(x=>x!==null);});
+  }
+  const qs=' '+norm(q)+' ';
+  const out=new Map();
+  for(const t of TOPICS){
+    if(!t.k.some(k=>qs.includes(' '+norm(k)+' ')))continue;
+    for(const id of t.ids)out.set(id,Math.max(out.get(id)||1,2.8));
+  }
+  return out.size?out:null;
+}
 function postingsFor(t){
   const out=new Map();
   if(IDX[t]){for(const [i,c] of decode(IDX[t]))out.set(i,(out.get(i)||0)+c);}
@@ -53,7 +86,7 @@ function postingsFor(t){
   }
   return out;
 }
-function search(qstr){
+function search(qstr,q0){
   const q=qstr.trim();
   if(!q)return [];
   if(/^\d+$/.test(q)){
@@ -75,11 +108,12 @@ function search(qstr){
       cov.set(i,(cov.get(i)||0)+1);
     }
   }
-  const KI=keyIds(),SU=superseded();
+  const KI=keyIds(),SU=superseded(),TB=topicBoost(q0||qstr);
   for(const [i,v] of sc){const l=lawOf(i);if(!l)continue;let m=1;
     if(qt.length>1)m*=(1+0.55*(cov.get(i)||0)/qt.length);
     if(KI.has(l.id))m*=1.22;
     if(SU.has(l.id))m*=0.72;
+    if(TB&&TB.has(l.id))m*=TB.get(l.id);
     sc.set(i,v*m);}
   return [...sc.entries()].filter(([i])=>!isOff(i)).sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
 }
@@ -125,7 +159,7 @@ async function doSearch(){
   const q=$('#q').value;$$('.chip').forEach(c=>c.classList.remove('on'));
   const box=$('#results');
   if(!q.trim()){box.innerHTML=emptyBox('ابدأ الكتابة للبحث','جرّب كلمة زي «إيجار» أو «تحرش»، أو رقم مادة زي 306، أو رقم قانون زي 131.');return;}
-  const res=search(expandQuery(q));
+  const res=search(expandQuery(q),q);
   if(!res.length){box.innerHTML=emptyBox('مفيش نتائج','جرّب كلمة تانية أو رقم قانون/مادة. القاعدة فيها '+LAWS.length+' قانون.');return;}
   const terms=dtok(q);
   const CH=(DL&&DL.chunk)||600;
@@ -536,7 +570,7 @@ async function ask(q){
   q=q.trim(); if(!q)return;
   THREAD.push({role:'me',text:q});renderThread();
   THREAD.push({role:'bot',text:'ببحث في نصوص المواد…',arts:[]});renderThread();
-  let res=search(expandQuery(q));
+  let res=search(expandQuery(q),q);
   // rerank by IDF-weighted coverage of the question's own words, computed from the postings (no article text needed)
   const qt=dtok(q);
   const N=(DL&&DL.n)||1;
