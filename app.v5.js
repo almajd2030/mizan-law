@@ -392,6 +392,7 @@ async function boot(){
   $('#st2').textContent=LAWS.reduce((a,l)=>a+l.count,0).toLocaleString('ar-EG');
   $('#st3').textContent=new Set(LAWS.map(l=>l.src)).size.toLocaleString('ar-EG');
   buildChips();ready=true;
+  setTimeout(()=>{try{ensureArts([0]);}catch(e){}},1200);
   const q=new URLSearchParams(location.search).get('q');
   if(q){$('#q').value=q;show('s-search',false);doSearch();}
 }
