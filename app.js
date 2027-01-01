@@ -1,6 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 let LAWS=[],ARTS=[],IDX=null,ready=false;
+loadDL();
 const DIAC=/[\u0617-\u061A\u064B-\u0652\u0670\u06D6-\u06ED\u0640]/g;
 function norm(s){return (s||'').normalize('NFKC').replace(DIAC,'')
  .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
@@ -30,37 +31,45 @@ function buildChips(){
   });
 }
 function decode(v){let n=0,out=[];v.split('.').forEach(p=>{n+=parseInt(p,36);out.push(n);});return out;}
+const BOILER=new Set('قانون ماده وزير الوزراء يعمل نشر الجريده الرسميه صدر قصر الجمهوريه تنفيذ احكام نص هذا القانونين تلغي مكرر بشان شان بتاريخ تاريخ رقم سنه'.split(' '));
+function dtok(t){return tok(t).filter(w=>!BOILER.has(w));}
+let DL=null;
+async function loadDL(){if(!DL){try{DL=await fetch('data/dl.json').then(r=>r.json());}catch(e){DL={avg:76,dl:[]};}}return DL;}
 function search(qstr){
   const q=qstr.trim();
   if(/^\d+$/.test(q)){
     const want=parseInt(q,10);
     return ARTS.map(a=>({a})).filter(x=>parseInt(x.a.n,10)===want).map(x=>({a:x.a,score:1}));
   }
-  const terms=tok(q); if(!terms.length)return [];
-  const N=ARTS.length||1, DF={}, POST={};
+  const terms=dtok(q); if(!terms.length)return [];
+  const N=ARTS.length||1, POST={};
   for(const t of terms){
     let best=null,bestDf=0;
-    for(const key in IDX){
-      if(key===t){best=key;bestDf=decode(IDX[key]).length;break;}
+    if(IDX[t]){best=t;bestDf=decode(IDX[t]).length;}
+    else for(const key in IDX){if(key.startsWith(t)&&t.length>=3){const df=decode(IDX[key]).length;if(df>bestDf){best=key;bestDf=df;}}}
+    if(best)POST[t]=best;
+  }
+  const k1=1.4,b=0.72,avg=(DL&&DL.avg)||76;
+  const cand=new Set();
+  for(const t in POST)decode(IDX[POST[t]]).forEach(id=>cand.add(id));
+  const sc=new Map(), tfCache=new Map();
+  for(const id of cand){
+    const a=ARTS[id]; if(!a)continue;
+    const toks=tfCache.get(id)||dtok(a.t); tfCache.set(id,toks);
+    const tf=new Map(); for(const w of toks)tf.set(w,(tf.get(w)||0)+1);
+    const dl=(DL&&DL.dl&&DL.dl[id])||toks.length||1;
+    let s=0;
+    for(const t in POST){
+      const key=POST[t]; const c=tf.get(key); if(!c)continue;
+      const df=decode(IDX[key]).length;
+      const idf=Math.log(1+(N-df+0.5)/(df+0.5));
+      s+=idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg));
     }
-    if(!best){for(const key in IDX){if(key.startsWith(t)&&t.length>=3){const df=decode(IDX[key]).length;if(df>bestDf){best=key;bestDf=df;}}}}
-    if(best){DF[t]=bestDf;POST[t]=best;}
+    const law=LAWS[a.l];
+    if(law){const lt=norm(law.title+' '+law.name);for(const t of terms){if(lt.includes(t)){s*=1.15;break;}}}
+    if(s>0)sc.set(id,s);
   }
-  const scores=new Map();
-  const BOIL=/على الوزراء|يعمل به من|ينشر فى الجريدة الرسمية|ينشر في الجريدة الرسمية|تلغى المواد/;
-  for(const t in POST){
-    const key=POST[t], df=DF[t]||1, idf=Math.log(1+N/df);
-    const exact=(key===t)?1:0.55;
-    decode(IDX[key]).forEach(id=>{
-      const a=ARTS[id]; if(!a)return;
-      let add=idf*exact;
-      const law=LAWS[a.l];
-      if(law&&norm(law.title+' '+law.name).includes(t)) add+=idf*0.8;
-      if(a.t.length<420&&BOIL.test(a.t)) add*=0.25;
-      scores.set(id, (scores.get(id)||0)+add);
-    });
-  }
-  return [...scores.entries()].sort((a,b)=>b[1]-a[1]).slice(0,60).map(([i,s])=>({a:ARTS[i],score:s}));
+  return [...sc.entries()].sort((x,y)=>y[1]-x[1]).slice(0,60).map(([i,s])=>({a:ARTS[i],score:s}));
 }
 function snippet(text,terms){
   const t=norm(text);let pos=-1;
