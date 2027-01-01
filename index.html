@@ -72,6 +72,11 @@ h3{font-size:14px;margin:18px 0 8px;color:var(--br2)}
 .bar{height:6px;background:var(--ln);border-radius:6px;overflow:hidden;margin:8px 0}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#b98a49,#e6c48c);width:0;transition:width .3s}
 .muted{color:var(--mu);font-size:12px;line-height:1.8}
+.critchip{display:inline-block;padding:2px 8px;border-radius:8px;margin:2px 3px;font-weight:700}
+.critchip.d{background:#3a2418;color:#f0a878;border:1px solid #7a4a2c}
+.critchip.m{background:#1f3326;color:#8fd6a5;border:1px solid #2f6b45}
+.critchip.a{background:#2a2438;color:#c3b0f0;border:1px solid #4b3d78}
+.critchip.n{background:#332a1a;color:#e6c48c;border:1px solid #6b5327}
 .ta{min-height:160px;font-size:14px;line-height:1.9}
 .row{display:flex;gap:8px}
 .row>*{flex:1}
@@ -125,6 +130,7 @@ h3{font-size:14px;margin:18px 0 8px;color:var(--br2)}
       <div class="row" style="margin-top:10px">
         <input id="caseTitle" type="text" placeholder="عنوان القضية (اختياري)">
       </div>
+      <div id="crit" class="card" style="margin-top:10px"></div>
       <button class="btn" id="btnAnalyze" style="width:100%;margin-top:10px">حلّل القضية</button>
     </div>
   </section>
