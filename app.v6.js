@@ -106,7 +106,7 @@ async function doSearch(){
   const q=$('#q').value;$$('.chip').forEach(c=>c.classList.remove('on'));
   const box=$('#results');
   if(!q.trim()){box.innerHTML=emptyBox('ابدأ الكتابة للبحث','جرّب كلمة زي «إيجار» أو «تحرش»، أو رقم مادة زي 306، أو رقم قانون زي 131.');return;}
-  const res=search(q);
+  const res=search(expandQuery(q));
   if(!res.length){box.innerHTML=emptyBox('مفيش نتائج','جرّب كلمة تانية أو رقم قانون/مادة. القاعدة فيها '+LAWS.length+' قانون.');return;}
   box.innerHTML='<p class="muted" style="margin:6px 0 12px">'+res.length+' نتيجة</p>';
   await ensureArts(res.map(x=>x.id));
