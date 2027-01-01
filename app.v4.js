@@ -161,9 +161,11 @@ async function pdfToImages(file){
 }
 const OCR_ENDPOINT=window.MIZAN_OCR_ENDPOINT||''; // set to Supabase function URL when deployed
 let OFFLINE_USED=false;
+let HANDWRITTEN=false;
 $('#btnOcr').onclick=async()=>{
   if(!DOCS.length){alert('ضيف مستند الأول');return;}
   const offline=$('#offline')&&$('#offline').checked;
+  HANDWRITTEN=!!($('#hand')&&$('#hand').checked);
   if(!OCR_ENDPOINT&&!offline){
     $('#ocrMsg').innerHTML='<span style="color:var(--wr)">قراءة الورق محتاجة اتصال بالإنترنت (قراءة بصرية دقيقة). لو مضطر تشتغل أوفلاين، فعّل «قراءة محلية» تحت — بس دقتها أقل والأرقام مش موثوقة.</span>';
     return;
@@ -301,8 +303,9 @@ function renderReport(R){
     <div class="tx">${esc((p.fact||'').slice(0,300))}</div>
     <div class="art"><b>مادة ${esc(p.article.n)} — ${esc(lawLabel(p.law))}</b><br>${esc(p.article.t.slice(0,700))}${p.article.t.length>700?'…':''}
     <br><a href="${esc(p.law.src)}" target="_blank" rel="noopener">المصدر ↗</a></div></div>`).join('');
+  const hwWarn=HANDWRITTEN?`<div class="card" style="border-color:#7a2b1c;background:#2a1510"><b style="color:#f08a70">تحذير:</b> المستند بخط يدوي. القراءة البصرية للخط اليدوي جزئية (نحو ٤٤٪ من الكلمات في اختباراتنا)، والتواريخ والأرقام فيها أخطاء. التقرير ده للمساعدة فقط — راجع كل رقم وكل تاريخ بخط اليد بنفسك قبل أي استخدام.</div>`:'';
   const warn=OFFLINE_USED?`<div class="card" style="border-color:#7a2b1c;background:#2a1510"><b style="color:#f08a70">تحذير:</b> القراءة تمت محليًا على الجهاز بدقة منخفضة، والأرقام والتواريخ غير موثوقة. راجعها كلها قبل الاعتماد على أي نقطة في التقرير.</div>`:'';
-  box.innerHTML=warn+`
+  box.innerHTML=hwWarn+warn+`
   <div class="card"><h2>${esc(R.title)}</h2>
     <p class="muted">${new Date().toLocaleString('ar-EG')} · ${R.points.length} مادة مرتبطة · ${R.doms.length?('مجالات: '+R.doms.join('، ')):'مجال غير محدد'}</p></div>
   <div class="card"><h3>الأطراف</h3><p class="muted">${R.facts.parties.length?esc(R.facts.parties.join(' · ')):'مفيش أطراف محددين في النص'}</p>
