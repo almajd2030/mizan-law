@@ -128,16 +128,16 @@ function search(qstr,q0){
     }
   }
   const KI=keyIds(),SU=superseded(),TB=topicBoost(q0||qstr);
-  if(TB&&sc.size){
-    const mx=Math.max(...sc.values());
-    for(const [id,f] of TB){if(f>=6&&!sc.has(id))sc.set(id,mx*0.9);}
-  }
   for(const [i,v] of sc){const l=lawOf(i);if(!l)continue;let m=1;
     if(qt.length>1)m*=(1+0.55*(cov.get(i)||0)/qt.length);
     if(KI.has(l.id))m*=1.22;
     if(SU.has(l.id))m*=0.72;
     if(TB&&TB.has(l.id))m*=TB.get(l.id);
     sc.set(i,v*m);}
+  if(TB&&sc.size){
+    const mx=Math.max(...sc.values());
+    for(const [id,f] of TB){if(f>=6&&!sc.has(id))sc.set(id,mx*1.05);}
+  }
   return [...sc.entries()].filter(([i])=>!isOff(i)).sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
 }
 function snip(text,terms){
