@@ -23,7 +23,7 @@ async function ensureArts(ids){
   }));
 }
 /* ---------- text ---------- */
-const DIAC=/[\u0617-\u061A\u064B-\u0652\u0670\u06D6-\u06ED\u0640]/g;
+const DIAC=/[\u0617-\u061A\u064B-\u0652\u0670\u06D6-\u06ED\u0640\u060C\u061B\u061F\u066B\u066C\u066D\u00AB\u00BB]/g;
 function norm(s){return (s||'').normalize('NFKC').replace(DIAC,'')
  .replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
  .replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/[^\w\u0600-\u06FF]+/g,' ').trim().toLowerCase();}
@@ -63,7 +63,7 @@ function search(qstr){
       sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));
     }
   }
-  return [...sc.entries()].sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
+  return [...sc.entries()].filter(([i])=>!isOff(i)).sort((x,y)=>y[1]-x[1]).slice(0,60).map(([id,score])=>({id,score}));
 }
 function snip(text,terms){
   if(!text)return '';
@@ -342,6 +342,9 @@ function extract(t){
   return {dates:sc.dates,money:sc.money,parties:[...new Set(parties)].slice(0,10),sents};
 }
 function lawOf(id){let lo=0,hi=LAWS.length-1;while(lo<=hi){const m=(lo+hi)>>1,l=LAWS[m];if(id<l.a0)hi=m-1;else if(id>=l.a1)lo=m+1;else return l;}return null;}
+let OFFLAWS=null;
+function offSet(){if(OFFLAWS)return OFFLAWS;OFFLAWS=new Set(LAWS.filter(l=>/غزه|فلسطين|المنطقه الواقعه/.test(norm(l.title+' '+l.name))).map(l=>l.id));return OFFLAWS;}
+function isOff(id){const l=lawOf(id);return !!(l&&offSet().has(l.id));}
 function bm25(terms,domLaws){
   const N=(DL&&DL.n)||1,k1=1.4,b=.72,avg=(DL&&DL.avg)||74,sc=new Map();
   for(const t of new Set(terms)){
@@ -353,7 +356,7 @@ function bm25(terms,domLaws){
     for(const [i,c] of decode(IDX[key])){const dl=(DL&&DL.dl&&DL.dl[i])||avg;
       sc.set(i,(sc.get(i)||0)+idf*(c*(k1+1))/(c+k1*(1-b+b*dl/avg)));}
   }
-  let arr=[...sc.entries()].sort((a,b)=>b[1]-a[1]);
+  let arr=[...sc.entries()].filter(([i])=>!isOff(i)).sort((a,b)=>b[1]-a[1]);
   if(domLaws&&domLaws.size>6)arr=arr.filter(([i])=>{const l=lawOf(i);return l&&domLaws.has(l.id);});
   return arr.slice(0,8);
 }
@@ -486,20 +489,15 @@ async function ask(q){
   THREAD.push({role:'me',text:q});renderThread();
   THREAD.push({role:'bot',text:'ببحث في نصوص المواد…',arts:[]});renderThread();
   let res=search(expandQuery(q));
-  // rank by IDF-weighted coverage of the question's own words, then by BM25
+  // rerank by IDF-weighted coverage of the question's own words, computed from the postings (no article text needed)
   const qt=dtok(q);
   const N=(DL&&DL.n)||1;
   const idfOf=t=>{const p=IDX[t];if(!p)return 0;const df=decode(p).length;return Math.log(1+(N-df+0.5)/(df+0.5));};
   const wTotal=qt.reduce((a,t)=>a+idfOf(t),0)||1;
   if(res.length){
-    await ensureArts(res.slice(0,30).map(r=>r.id));
-    res=res.slice(0,30).map(r=>{
-      const a=ARTS[r.id]; if(!a)return {id:r.id,score:r.score,cov:0};
-      const set=new Set(dtok(a.t));
-      const cov=qt.filter(w=>set.has(w)).reduce((x,w)=>x+idfOf(w),0)/wTotal;
-      const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?0.2:0;
-      return {id:r.id,score:r.score*(1+0.35*cov)+phrase};
-    }).sort((x,y)=>y.score-x.score).concat(res.slice(30));
+    const cw=new Map();
+    for(const t of new Set(qt)){const p=IDX[t];if(!p)continue;const idf=idfOf(t);if(!idf)continue;for(const [i] of decode(p))cw.set(i,(cw.get(i)||0)+idf);}
+    res=res.slice(0,40).map(r=>({id:r.id,score:r.score*(1+0.35*((cw.get(r.id)||0)/wTotal))})).sort((x,y)=>y.score-x.score).concat(res.slice(40));
   }
   const top=res.slice(0,3);
   if(!top.length){
@@ -509,7 +507,7 @@ async function ask(q){
   await ensureArts(top.map(t=>t.id));
   const items=top.filter(t=>ARTS[t.id]).map(t=>{
     const a=ARTS[t.id],l=LAWS[a.l];
-    return {id:t.id,n:a.n,law:lawLabel(l),t:a.t};
+    return {id:t.id,n:foldNum(String(a.n)).replace(/^0+(?=\d)/,''),law:lawLabel(l),t:a.t};
   });
   const lead=items.length===1
     ? 'النص اللي بيحكم السؤال ده مادة واحدة في القاعدة:'
