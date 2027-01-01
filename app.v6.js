@@ -232,6 +232,15 @@ async function pdfToImages(file){
   }
   return out;
 }
+function deviceId(){let d=localStorage.getItem('mz_dev');if(!d){d='mz-'+Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('mz_dev',d);}return d;}
+async function toB64(src){const b=await (await fetch(src)).blob();return new Promise(res=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.readAsDataURL(b);});}
+async function ocrRemote(imgSrc,mime){
+  const image=await toB64(imgSrc);
+  const r=await fetch(OCR_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json','x-device-id':deviceId()},body:JSON.stringify({image,mime:mime||'image/jpeg'})});
+  const d=await r.json();
+  if(!r.ok)throw new Error(d.error||('HTTP '+r.status));
+  return d;
+}
 $('#btnOcr').onclick=async()=>{
   if(!DOCS.length){$('#ocrMsg').innerHTML='<span style="color:var(--wr)">ضيف مستند الأول.</span>';return;}
   const offline=$('#offline').checked;HANDWRITTEN=$('#hand').checked;
@@ -241,6 +250,35 @@ $('#btnOcr').onclick=async()=>{
   }
   $('#bar').style.display='block';$('#btnOcr').disabled=true;
   const setP=(p,m)=>{$('#bar i').style.width=p+'%';$('#ocrMsg').textContent=m;};
+  if(OCR_ENDPOINT&&!offline){
+    try{
+      OFFLINE_USED=false;
+      const texts=[];
+      for(let i=0;i<DOCS.length;i++){
+        const d=DOCS[i];
+        setP(Math.round(i/DOCS.length*100),`قراءة ${d.name}…`);
+        try{
+          let imgs=[d.url];if(d.kind==='pdf')imgs=await pdfToImages(d.file);
+          let all='',cs=0,cnt=0,used=0,lim=0;
+          for(const img of imgs){
+            const res=await ocrRemote(img,'image/jpeg');
+            all+=(res.text||'')+'\n';cs+=(res.confidence||0);cnt++;used=res.used;lim=res.limit;
+          }
+          d.text=all.trim();d.conf=cnt?cs/cnt*100:0;
+          d.status=d.text.length>25?'done':'err';
+          if(d.status==='done'&&d.conf<80)d.status='low';
+          texts.push(d.text);
+          if(lim)$('#ocrMsg').textContent=`استهلكت ${used} من ${lim} صفحة النهاردة.`;
+        }catch(e){d.status='err';texts.push('');$('#ocrMsg').textContent='فشلت قراءة '+d.name+' ('+(e.message||'')+')';}
+        renderDocs();
+      }
+      $('#caseText').value=texts.join('\n\n———\n\n').trim();
+      setP(100,'خلصت القراءة. راجع النص والأرقام قبل التحليل.');
+      renderCritical();step(2);
+    }catch(e){$('#ocrMsg').textContent='خدمة القراءة مش متاحة دلوقتي.';}
+    $('#btnOcr').disabled=false;
+    return;
+  }
   try{
     OFFLINE_USED=true;
     if(!ocrWorker){setP(4,'جاري تحميل محرك القراءة…');ocrWorker=await Tesseract.createWorker('ara',1,{logger:m=>{if(m.status==='recognizing text')setP(Math.max(6,Math.round(m.progress*100)),'جاري القراءة…');}});}
