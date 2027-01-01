@@ -427,12 +427,12 @@ async function ask(q){
   if(res.length){
     await ensureArts(res.slice(0,24).map(r=>r.id));
     res=res.slice(0,24).map(r=>{
-      const a=ARTS[r.id]; if(!a)return r;
+      const a=ARTS[r.id]; if(!a)return {id:r.id,score:r.score,hits:0};
       const set=new Set(dtok(a.t));
       const hits=qt.filter(w=>set.has(w)).length;
-      const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?0.35:0;
-      return {id:r.id,score:r.score*(1+0.45*hits+phrase)};
-    }).sort((x,y)=>y.score-x.score).concat(res.slice(24));
+      const phrase=qt.length>1&&norm(a.t).includes(qt.slice(0,2).join(' '))?1:0;
+      return {id:r.id,score:r.score,hits,phrase};
+    }).sort((x,y)=>(y.hits-x.hits)||(y.phrase-x.phrase)||(y.score-x.score)).concat(res.slice(24));
   }
   const top=res.slice(0,3);
   if(!top.length){
